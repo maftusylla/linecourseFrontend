@@ -108,10 +108,6 @@ export default function CourseCatalogue({
                         </span>
 
                         <span aria-hidden="true">·</span>
-
-                        <span className="status-label is-success">
-                          Publié
-                        </span>
                       </div>
 
                       <h2 className="card-title">

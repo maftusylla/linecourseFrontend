@@ -1,17 +1,6 @@
-import {
-  createContext,
-  useContext,
-  useEffect,
-  useState,
-} from 'react'
-
-import {
-  clearAccessToken,
-  logout as logoutRequest,
-  restoreSession,
-  setAccessToken,
+import {createContext,useContext,useEffect,useState,} from 'react'
+import {clearAccessToken,logout as logoutRequest,restoreSession,setAccessToken,
 } from '../services/api.js'
-
 const AuthContext = createContext(null)
 
 export function AuthProvider({ children }) {
@@ -56,20 +45,13 @@ export function AuthProvider({ children }) {
 
   return (
     <AuthContext.Provider
-      value={{
-        user,
-        loading,
-        isAuthenticated: Boolean(user),
-        login,
-        logout,
-      }}
+      value={{ user,loading, isAuthenticated: Boolean(user),login, logout, }}
     >
       {children}
     </AuthContext.Provider>
   )
 }
 
-// The context hook is exported alongside its provider for a single source of auth state.
 // eslint-disable-next-line react-refresh/only-export-components
 export function useAuth() {
   const context = useContext(AuthContext)
