@@ -31,7 +31,7 @@ export default function Router() {
           <Route path="/apprenant/catalogue" element={page('learnerCatalogue')} />
           <Route path="/apprenant/detail-cours/:courseId" element={page('learnerCourseDetail')} />
           <Route path="/apprenant/mes-cours" element={page('learnerCourses')} />
-          <Route path="/apprenant/apprentissage" element={page('learning')} />
+          <Route path="/apprenant/apprentissage/:courseId/:lessonId" element={page('learning')}/>  
           <Route path="/apprenant/profil" element={page('learnerProfile')} />
         </Route>
       </Route>

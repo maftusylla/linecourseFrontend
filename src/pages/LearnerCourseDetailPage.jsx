@@ -8,31 +8,41 @@ export default function LearnerCourseDetailPage() {
   const { courseId } = useParams()
 
   const [course, setCourse] = useState(null)
-  const [loading, setLoading] = useState(true)
   const [error, setError] = useState('')
+  const [loadedCourseId, setLoadedCourseId] = useState('')
 
   useEffect(() => {
-    async function fetchCourse() {
-      setLoading(true)
-      setError('')
+    let cancelled = false
 
+    async function fetchCourse() {
       try {
+        if (!courseId) {
+          throw new Error('Identifiant de formation introuvable.')
+        }
+
         const data = await apiRequest(`/courses/public/${courseId}`)
+
+        if (cancelled) return
+
         setCourse(data)
+        setError('')
+        setLoadedCourseId(courseId)
       } catch (error) {
+        if (cancelled) return
+
         setError(error.message)
-      } finally {
-        setLoading(false)
+        setLoadedCourseId(courseId || 'missing')
       }
     }
 
-    if (courseId) {
-      fetchCourse()
-    } else {
-      setError('Identifiant de formation introuvable.')
-      setLoading(false)
+    fetchCourse()
+
+    return () => {
+      cancelled = true
     }
   }, [courseId])
+
+  const loading = loadedCourseId !== (courseId || 'missing')
 
   const modules = course?.modules || []
 
@@ -40,6 +50,10 @@ export default function LearnerCourseDetailPage() {
     (total, module) => total + (module.lessons?.length || 0),
     0
   )
+
+  const firstLesson = modules.flatMap(
+    (module) => module.lessons || []
+  )[0]
 
   if (loading) {
     return <p>Chargement de la formation...</p>
@@ -51,8 +65,12 @@ export default function LearnerCourseDetailPage() {
         <p className="error-message" role="alert">
           {error || 'Formation introuvable.'}
         </p>
+
         <div>
-          <Link to="/apprenant/mes-cours" className="btn btn-secondary">
+          <Link
+            to="/apprenant/mes-cours"
+            className="btn btn-secondary"
+          >
             Retour à Mes cours
           </Link>
         </div>
@@ -63,14 +81,22 @@ export default function LearnerCourseDetailPage() {
   return (
     <>
       <nav className="breadcrumb" aria-label="Fil d'Ariane">
-        <Link to="/apprenant/tableau-de-bord">Tableau de bord</Link>
+        <Link to="/apprenant/tableau-de-bord">
+          Tableau de bord
+        </Link>
         <span aria-hidden="true">/</span>
-        <Link to="/apprenant/catalogue">Catalogue</Link>
+
+        <Link to="/apprenant/catalogue">
+          Catalogue
+        </Link>
         <span aria-hidden="true">/</span>
         <span>{course.titre}</span>
       </nav>
 
-      <section className="course-banner" aria-labelledby="course-detail-title">
+      <section
+        className="course-banner"
+        aria-labelledby="course-detail-title"
+      >
         <div className="stack-md">
           <div className="meta-line">
             <span>Formation</span>
@@ -99,19 +125,31 @@ export default function LearnerCourseDetailPage() {
               className="avatar-md"
               referrerPolicy="no-referrer"
             />
+
             <div>
               <div><strong>Formation LineCourse</strong></div>
-              <div className="muted-text">Votre espace d'apprentissage</div>
+              <div className="muted-text">
+                Votre espace d'apprentissage
+              </div>
             </div>
           </div>
 
           <div className="hero-actions">
             <Link
-              to="/apprenant/apprentissage"
+              to={
+                firstLesson
+                  ? `/apprenant/apprentissage/${course.id}/${firstLesson.id}`
+                  : '#'
+              }
               className="btn btn-primary"
+              aria-disabled={!firstLesson}
+              onClick={(event) => {
+                if (!firstLesson) event.preventDefault()
+              }}
             >
               Accéder aux leçons
             </Link>
+
             <Link
               to="/apprenant/mes-cours"
               className="btn btn-secondary"
@@ -130,21 +168,29 @@ export default function LearnerCourseDetailPage() {
         </div>
       </section>
 
-      <section className="surface-panel stack-md" aria-labelledby="objectives-heading">
+      <section
+        className="surface-panel stack-md"
+        aria-labelledby="objectives-heading"
+      >
         <h2 className="section-title" id="objectives-heading">
           À propos de la formation
         </h2>
+
         <p className="lead-text">
           {course.description}
         </p>
       </section>
 
-      <section className="learning-split" aria-labelledby="syllabus-heading">
+      <section
+        className="learning-split"
+        aria-labelledby="syllabus-heading"
+      >
         <div className="stack-md">
           <div>
             <h2 className="section-title" id="syllabus-heading">
               Contenu des modules et leçons
             </h2>
+
             <p className="muted-text">
               {modules.length} modules structurés · {totalLessons} leçons
             </p>
@@ -164,6 +210,7 @@ export default function LearnerCourseDetailPage() {
                     <h3 className="card-title">
                       Module {index + 1} · {module.titre}
                     </h3>
+
                     <p className="muted-text">
                       {module.description}
                     </p>
@@ -178,7 +225,7 @@ export default function LearnerCourseDetailPage() {
                   {module.lessons?.length > 0 ? (
                     module.lessons.map((lesson, lessonIndex) => (
                       <Link
-                        to="/apprenant/apprentissage"
+                        to={`/apprenant/apprentissage/${course.id}/${lesson.id}`}
                         className="lesson-row"
                         key={lesson.id}
                       >
@@ -186,6 +233,7 @@ export default function LearnerCourseDetailPage() {
                           <div className="lesson-row-title">
                             {String(lessonIndex + 1).padStart(2, '0')}. {lesson.titre}
                           </div>
+
                           <div className="muted-text">
                             Leçon disponible
                           </div>
@@ -207,18 +255,25 @@ export default function LearnerCourseDetailPage() {
           </div>
         </div>
 
-        <aside className="surface-panel stack-md" aria-labelledby="enrollment-panel-heading">
+        <aside
+          className="surface-panel stack-md"
+          aria-labelledby="enrollment-panel-heading"
+        >
           <h2 className="card-title" id="enrollment-panel-heading">
             Votre inscription
           </h2>
 
           <p className="muted-text">
-            Vous êtes inscrit à cette formation. Retrouvez ici son programme et accédez à ses leçons.
+            Vous êtes inscrit à cette formation. Retrouvez ici son
+            programme et accédez à ses leçons.
           </p>
 
           <div className="alert-banner is-success" role="status">
             <div>
-              <strong className="alert-title">Inscription active</strong>
+              <strong className="alert-title">
+                Inscription active
+              </strong>
+
               <span>
                 Cette formation figure dans votre liste « Mes cours ».
               </span>
@@ -227,8 +282,16 @@ export default function LearnerCourseDetailPage() {
 
           <div className="stack-sm">
             <Link
-              to="/apprenant/apprentissage"
+              to={
+                firstLesson
+                  ? `/apprenant/apprentissage/${course.id}/${firstLesson.id}`
+                  : '#'
+              }
               className="btn btn-primary btn-block"
+              aria-disabled={!firstLesson}
+              onClick={(event) => {
+                if (!firstLesson) event.preventDefault()
+              }}
             >
               Accéder aux leçons
             </Link>
