@@ -1,130 +1,136 @@
-import { images } from '../assets/images.js'
+import { useEffect, useState } from 'react'
 import { Link } from 'react-router-dom'
+import { apiRequest } from '../services/api.js'
 
 export default function AdminCoursesPage() {
+  const [courses, setCourses] = useState([])
+  const [search, setSearch] = useState('')
+  const [sort, setSort] = useState('newest')
+  const [page, setPage] = useState(1)
+  const [pagination, setPagination] = useState(null)
+  const [loading, setLoading] = useState(true)
+  const [actionId, setActionId] = useState('')
+  const [error, setError] = useState('')
+  const [notice, setNotice] = useState('')
+
+  useEffect(() => {
+    let active = true
+    const parameters = new URLSearchParams({ page: String(page), per_page: '20', sort })
+    if (search.trim()) parameters.set('search', search.trim())
+
+    apiRequest(`/courses?${parameters.toString()}`, { returnFullResponse: true })
+      .then((result) => {
+        if (!active) return
+        setCourses(Array.isArray(result?.data) ? result.data : [])
+        setPagination(result?.meta || null)
+      })
+      .catch((requestError) => {
+        if (active) setError(requestError.message)
+      })
+      .finally(() => {
+        if (active) setLoading(false)
+      })
+    return () => {
+      active = false
+    }
+  }, [page, search, sort])
+
+  async function publish(course) {
+    if (!window.confirm(`Publier « ${course.titre} » dans le catalogue ?`)) return
+    setActionId(course.id)
+    setError('')
+    setNotice('')
+    try {
+      const updated = await apiRequest(`/courses/${course.id}/publish`, { method: 'PATCH' })
+      setCourses((current) => current.map((item) => item.id === course.id ? updated : item))
+      setNotice(`« ${course.titre} » a été publié.`)
+    } catch (requestError) {
+      setError(requestError.message)
+    } finally {
+      setActionId('')
+    }
+  }
+
+  async function remove(course) {
+    if (course.status !== 'draft') return
+    if (!window.confirm(`Supprimer définitivement le brouillon « ${course.titre} » ?`)) return
+    setActionId(course.id)
+    setError('')
+    setNotice('')
+    try {
+      await apiRequest(`/courses/${course.id}`, { method: 'DELETE' })
+      setCourses((current) => current.filter((item) => item.id !== course.id))
+      setNotice(`Le brouillon « ${course.titre} » a été supprimé.`)
+    } catch (requestError) {
+      setError(requestError.message)
+    } finally {
+      setActionId('')
+    }
+  }
+
   return (
-    <>
-
-      <div className="workspace-shell">
-        <aside className="workspace-sidebar" aria-label="Menu d'administration">
-          <div className="sidebar-heading">
-            <div className="author-inline">
-              <img src={images.instructorPortrait} alt="Aminata Touré" className="avatar-md" referrerPolicy="no-referrer" />
-              <div>
-                <div><strong>Aminata Touré</strong></div>
-                <div className="muted-text">Administratrice</div>
-              </div>
-            </div>
-          </div>
-          <nav className="sidebar-nav">
-            <Link to="/admin/tableau-de-bord" className="sidebar-link">Tableau de bord</Link>
-            <Link to="/admin/utilisateurs" className="sidebar-link">Utilisateurs</Link>
-            <Link to="/admin/cours" className="sidebar-link is-active" aria-current="page">Cours</Link>
-            <Link to="/admin/roles-acces" className="sidebar-link">Rôles &amp; accès</Link>
-            <Link to="/admin/securite" className="sidebar-link">Sécurité</Link>
-            <Link to="/admin/profil" className="sidebar-link">Profil &amp; sécurité</Link>
-          </nav>
-        </aside>
-
-        <div className="workspace-main">
-          <section className="stack-md" aria-labelledby="admin-courses-heading">
-            <div className="section-header">
-              <div>
-                <h1 className="page-title" id="admin-courses-heading">Gestion des cours</h1>
-                <p className="lead-text">
-                  Supervisez l’ensemble des formations de la plateforme, quel que soit leur enseignant créateur.
-                </p>
-              </div>
-            </div>
-
-            <form className="surface-panel filter-toolbar" action="#" method="get" aria-label="Filtrer les formations">
-              <div className="search-input-wrap" style={{ flex: '1 1 260px' }}>
-                <svg className="search-icon" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" aria-hidden="true">
-                  <circle cx="11" cy="11" r="8" />
-                  <path d="m21 21-4.3-4.3" />
-                </svg>
-                <input type="search" className="input" placeholder="Rechercher un cours ou un enseignant..." aria-label="Rechercher un cours" />
-              </div>
-
-              <div className="segmented" role="group" aria-label="Filtrer par statut de publication">
-                <Link to="/admin/cours" className="segmented-item is-active">Tous (12)</Link>
-                <Link to="/admin/cours" className="segmented-item">Publiés (9)</Link>
-                <Link to="/admin/cours" className="segmented-item">Brouillons (3)</Link>
-              </div>
-            </form>
-          </section>
-
-          <section className="table-wrap" aria-label="Tableau global des formations">
-            <table className="data-table">
-              <thead>
-                <tr>
-                  <th>Formation</th>
-                  <th>Enseignant</th>
-                  <th>Structure</th>
-                  <th>Inscrits</th>
-                  <th>Statut</th>
-                  <th className="col-right">Actions</th>
-                </tr>
-              </thead>
-              <tbody>
-                <tr>
-                  <td><strong>Architecture Express &amp; TypeScript Modulaire</strong></td>
-                  <td>Moussa Diop</td>
-                  <td className="mono-num">4 mod. · 12 leç.</td>
-                  <td className="mono-num">18</td>
-                  <td><span className="status-label is-success">Publié</span></td>
-                  <td className="col-right">
-                    <div className="filter-toolbar" style={{ justifyContent: 'flex-end' }}>
-                      <button type="button" className="btn btn-secondary btn-sm">Dépublier</button>
-                      <button type="button" className="btn btn-danger btn-sm">Supprimer</button>
-                    </div>
-                  </td>
-                </tr>
-                <tr>
-                  <td><strong>Modélisation MySQL &amp; Migrations Sequelize</strong></td>
-                  <td>Fatou Sow</td>
-                  <td className="mono-num">4 mod. · 14 leç.</td>
-                  <td className="mono-num">24</td>
-                  <td><span className="status-label is-success">Publié</span></td>
-                  <td className="col-right">
-                    <div className="filter-toolbar" style={{ justifyContent: 'flex-end' }}>
-                      <button type="button" className="btn btn-secondary btn-sm">Dépublier</button>
-                      <button type="button" className="btn btn-danger btn-sm">Supprimer</button>
-                    </div>
-                  </td>
-                </tr>
-                <tr>
-                  <td><strong>Sécurité des API, JWT &amp; Rotation des Sessions</strong></td>
-                  <td>Moussa Diop</td>
-                  <td className="mono-num">3 mod. · 10 leç.</td>
-                  <td className="mono-num">15</td>
-                  <td><span className="status-label is-success">Publié</span></td>
-                  <td className="col-right">
-                    <div className="filter-toolbar" style={{ justifyContent: 'flex-end' }}>
-                      <button type="button" className="btn btn-secondary btn-sm">Dépublier</button>
-                      <button type="button" className="btn btn-danger btn-sm">Supprimer</button>
-                    </div>
-                  </td>
-                </tr>
-                <tr>
-                  <td><strong>Journalisation structurée &amp; Diagnostic Node.js</strong></td>
-                  <td>Moussa Diop</td>
-                  <td className="mono-num">2 mod. · 5 leç.</td>
-                  <td className="mono-num">0</td>
-                  <td><span className="status-label is-warning">Brouillon</span></td>
-                  <td className="col-right">
-                    <div className="filter-toolbar" style={{ justifyContent: 'flex-end' }}>
-                      <button type="button" className="btn btn-primary btn-sm">Publier</button>
-                      <button type="button" className="btn btn-danger btn-sm">Supprimer</button>
-                    </div>
-                  </td>
-                </tr>
-              </tbody>
-            </table>
-          </section>
+    <section className="stack-lg">
+      <header className="section-header">
+        <div>
+          <p className="hero-kicker">Administration</p>
+          <h1 className="page-title">Gestion des formations</h1>
+          <p className="lead-text">Modérez les contenus réels du catalogue et publiez les brouillons prêts.</p>
         </div>
+      </header>
+
+      {error && <p className="error-message" role="alert">{error}</p>}
+      {notice && <p className="alert-banner is-success" role="status">{notice}</p>}
+
+      <form className="catalogue-toolbar surface-panel" onSubmit={(event) => event.preventDefault()}>
+        <label className="search-input-wrap">
+          <span className="sr-only">Rechercher une formation</span>
+        <input className="input" type="search" value={search} onChange={(event) => { setLoading(true); setError(''); setSearch(event.target.value); setPage(1) }} placeholder="Titre ou description" aria-label="Rechercher une formation" />
+        </label>
+        <label className="catalogue-sort">
+          <span className="field-label">Trier par</span>
+        <select className="select" value={sort} onChange={(event) => { setLoading(true); setError(''); setSort(event.target.value); setPage(1) }}>
+            <option value="newest">Plus récentes</option>
+            <option value="oldest">Plus anciennes</option>
+            <option value="title_asc">Titre A à Z</option>
+            <option value="title_desc">Titre Z à A</option>
+          </select>
+        </label>
+      </form>
+
+      <div className="table-wrap">
+        <table className="data-table">
+          <thead><tr><th>Formation</th><th>Auteur</th><th>Statut</th><th className="col-right">Actions</th></tr></thead>
+          <tbody>
+            {loading && <tr><td colSpan="4" role="status">Chargement des formations…</td></tr>}
+            {!loading && courses.length === 0 && <tr><td colSpan="4">Aucune formation ne correspond à cette recherche.</td></tr>}
+            {!loading && courses.map((course) => (
+              <tr key={course.id}>
+                <td><strong>{course.titre}</strong><div className="muted-text">{course.description}</div></td>
+                <td>{course.user?.name || course.userId || '—'}</td>
+                <td><span className={`status-label ${course.status === 'published' ? 'is-success' : course.status === 'archived' ? 'is-info' : 'is-warning'}`}>
+                  {course.status === 'published' ? 'Publié' : course.status === 'archived' ? 'Archivé' : 'Brouillon'}
+                </span></td>
+                <td className="col-right">
+                  {course.status === 'published'
+                    ? <Link to={`/formations/${course.id}`} className="btn btn-ghost btn-sm">Voir</Link>
+                    : course.status === 'draft' && <>
+                      <button type="button" className="btn btn-primary btn-sm" disabled={Boolean(actionId)} onClick={() => publish(course)}>{actionId === course.id ? 'Publication…' : 'Publier'}</button>
+                      <button type="button" className="btn btn-danger btn-sm" disabled={Boolean(actionId)} onClick={() => remove(course)}>{actionId === course.id ? 'Suppression…' : 'Supprimer'}</button>
+                    </>}
+                </td>
+              </tr>
+            ))}
+          </tbody>
+        </table>
       </div>
-    
-    </>
+
+      {pagination && (
+        <nav className="pagination-bar" aria-label="Pagination des formations">
+          <button type="button" className="btn btn-secondary btn-sm pagination-button" onClick={() => { setLoading(true); setPage((current) => Math.max(1, current - 1)) }} disabled={page <= 1}>← Précédent</button>
+          <span className="pagination-status" aria-live="polite">Page <strong className="mono-num">{page}</strong> sur <strong className="mono-num">{Math.max(1, pagination.total_pages || 1)}</strong></span>
+          <button type="button" className="btn btn-secondary btn-sm pagination-button" onClick={() => { setLoading(true); setPage((current) => Math.min(Math.max(1, pagination.total_pages || 1), current + 1)) }} disabled={page >= Math.max(1, pagination.total_pages || 1)}>Suivant →</button>
+        </nav>
+      )}
+    </section>
   )
 }

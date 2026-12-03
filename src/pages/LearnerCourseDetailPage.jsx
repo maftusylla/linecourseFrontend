@@ -3,6 +3,7 @@ import { useEffect, useState } from 'react'
 import { Link, useParams } from 'react-router-dom'
 import { apiRequest } from '../services/api.js'
 import { images } from '../assets/images.js'
+import LearnerCourseLives from '../components/LearnerCourseLives.jsx'
 
 export default function LearnerCourseDetailPage() {
   const { courseId } = useParams()
@@ -180,6 +181,8 @@ export default function LearnerCourseDetailPage() {
           {course.description}
         </p>
       </section>
+
+      <LearnerCourseLives courseId={course.id} />
 
       <section
         className="learning-split"

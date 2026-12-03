@@ -1,154 +1,138 @@
-import { images } from '../assets/images.js'
+import { useEffect, useState } from 'react'
 import { Link } from 'react-router-dom'
+import { useAuth } from '../contexts/AuthContext.jsx'
+import { apiRequest } from '../services/api.js'
+
+function totalFrom(response) {
+  return response?.meta?.total ?? response?.data?.length ?? 0
+}
 
 export default function AdminDashboardPage() {
-  return (
-    <>
+  const { user } = useAuth()
+  const [overview, setOverview] = useState(null)
+  const [error, setError] = useState('')
+  const [loading, setLoading] = useState(true)
 
-      <div className="workspace-shell">
-        <aside className="workspace-sidebar" aria-label="Menu d'administration">
-          <div className="sidebar-heading">
-            <div className="author-inline">
-              <img src={images.instructorPortrait} alt="Aminata Touré" className="avatar-md" referrerPolicy="no-referrer" />
-              <div>
-                <div><strong>Aminata Touré</strong></div>
-                <div className="muted-text">Administratrice</div>
-              </div>
+  useEffect(() => {
+    let active = true
+    Promise.all([
+      apiRequest('/users?page=1&per_page=5', { returnFullResponse: true }),
+      apiRequest('/courses?page=1&per_page=5', { returnFullResponse: true }),
+      apiRequest('/courses/public?page=1&per_page=1', { returnFullResponse: true }),
+    ])
+      .then(([usersResult, coursesResult, publishedResult]) => {
+        if (!active) return
+        setOverview({
+          users: Array.isArray(usersResult?.data) ? usersResult.data : [],
+          courses: Array.isArray(coursesResult?.data) ? coursesResult.data : [],
+          userTotal: totalFrom(usersResult),
+          courseTotal: totalFrom(coursesResult),
+          publishedTotal: totalFrom(publishedResult),
+        })
+      })
+      .catch((requestError) => {
+        if (active) setError(requestError.message)
+      })
+      .finally(() => {
+        if (active) setLoading(false)
+      })
+    return () => {
+      active = false
+    }
+  }, [])
+
+  return (
+    <div className="workspace-shell">
+      <aside className="workspace-sidebar" aria-label="Menu d’administration">
+        <div className="sidebar-heading">
+          <div className="author-inline">
+            <span className="topbar-user-avatar" aria-hidden="true">
+              {(user?.name || 'A').trim().charAt(0).toLocaleUpperCase('fr')}
+            </span>
+            <div>
+              <strong>{user?.name || 'Administrateur'}</strong>
+              <div className="muted-text">Administration</div>
             </div>
           </div>
-          <nav className="sidebar-nav">
-            <Link to="/admin/tableau-de-bord" className="sidebar-link is-active" aria-current="page">Tableau de bord</Link>
-            <Link to="/admin/utilisateurs" className="sidebar-link">Utilisateurs</Link>
-            <Link to="/admin/cours" className="sidebar-link">Cours</Link>
-            <Link to="/admin/roles-acces" className="sidebar-link">Rôles &amp; accès</Link>
-            <Link to="/admin/securite" className="sidebar-link">Sécurité</Link>
-            <Link to="/admin/profil" className="sidebar-link">Profil &amp; sécurité</Link>
-          </nav>
-        </aside>
-
-        <div className="workspace-main">
-          <section className="surface-panel stack-md" aria-labelledby="admin-dash-heading">
-            <div className="section-header">
-              <div className="stack-sm">
-                <span className="hero-kicker">Espace Administration</span>
-                <h1 className="page-title" id="admin-dash-heading">Vue globale de la plateforme</h1>
-                <p className="muted-text">
-                  Supervision des comptes utilisateurs, modération des formations, attribution des rôles et suivi de sécurité.
-                </p>
-              </div>
-              <div className="filter-toolbar">
-                <Link to="/admin/utilisateurs" className="btn btn-primary">Gérer les utilisateurs</Link>
-                <Link to="/admin/securite" className="btn btn-secondary">Journal de sécurité</Link>
-              </div>
-            </div>
-
-            <div className="alert-banner is-info" role="note">
-              <div>
-                <strong className="alert-title">Données fictives de maquette</strong>
-                <span>Les chiffres affichés ci-dessous servent uniquement d’exemple visuel statique avant le raccordement aux données réelles.</span>
-              </div>
-            </div>
-          </section>
-
-          <section className="kpi-strip" aria-label="Indicateurs globaux fictifs">
-            <div className="kpi-item">
-              <div className="kpi-value">128</div>
-              <div className="kpi-label">Comptes enregistrés</div>
-            </div>
-            <div className="kpi-item">
-              <div className="kpi-value">12</div>
-              <div className="kpi-label">Formations au total</div>
-            </div>
-            <div className="kpi-item">
-              <div className="kpi-value">342</div>
-              <div className="kpi-label">Inscriptions actives</div>
-            </div>
-            <div className="kpi-item">
-              <div className="kpi-value">2</div>
-              <div className="kpi-label">Alertes à vérifier</div>
-            </div>
-          </section>
-
-          <section className="surface-panel stack-md" aria-labelledby="role-dist-heading">
-            <div className="section-header">
-              <div>
-                <h2 className="section-title" id="role-dist-heading">Répartition des comptes par rôle</h2>
-                <p className="muted-text">Volumes indicatifs pour l’aperçu visuel de la maquette.</p>
-              </div>
-              <Link to="/admin/roles-acces" className="inline-link">Configurer les rôles →</Link>
-            </div>
-
-            <div className="role-distribution">
-              <div className="role-metric-box">
-                <span className="muted-text">Apprenants</span>
-                <div className="kpi-value">114</div>
-                <span className="status-label is-success">108 e-mails vérifiés</span>
-              </div>
-              <div className="role-metric-box">
-                <span className="muted-text">Enseignants</span>
-                <div className="kpi-value">11</div>
-                <span className="status-label is-info">8 auteurs actifs</span>
-              </div>
-              <div className="role-metric-box">
-                <span className="muted-text">Administrateurs</span>
-                <div className="kpi-value">3</div>
-                <span className="status-label is-success">Comptes protégés</span>
-              </div>
-            </div>
-          </section>
-
-          <section className="two-col-panels" aria-label="État des comptes et des cours">
-            <div className="surface-panel stack-md">
-              <div className="panel-header">
-                <div>
-                  <h2 className="card-title">État des comptes</h2>
-                  <p className="muted-text">Vérification et activation sur la plateforme</p>
-                </div>
-                <Link to="/admin/utilisateurs" className="btn btn-secondary btn-sm">Ouvrir</Link>
-              </div>
-              <div className="stack-sm">
-                <div className="meta-line">
-                  <span className="status-label is-success">Actifs et vérifiés</span>
-                  <strong className="mono-num">119</strong>
-                </div>
-                <div className="meta-line">
-                  <span className="status-label is-warning">En attente de vérification e-mail</span>
-                  <strong className="mono-num">6</strong>
-                </div>
-                <div className="meta-line">
-                  <span className="status-label is-danger">Comptes désactivés</span>
-                  <strong className="mono-num">3</strong>
-                </div>
-              </div>
-            </div>
-
-            <div className="surface-panel stack-md">
-              <div className="panel-header">
-                <div>
-                  <h2 className="card-title">État des formations</h2>
-                  <p className="muted-text">Répartition entre cours publiés et brouillons</p>
-                </div>
-                <Link to="/admin/cours" className="btn btn-secondary btn-sm">Gérer</Link>
-              </div>
-              <div className="stack-sm">
-                <div className="meta-line">
-                  <span className="status-label is-success">Publiées dans le catalogue</span>
-                  <strong className="mono-num">9</strong>
-                </div>
-                <div className="meta-line">
-                  <span className="status-label is-warning">Brouillons enseignants</span>
-                  <strong className="mono-num">3</strong>
-                </div>
-                <div className="meta-line">
-                  <span className="muted-text">Formations archivées</span>
-                  <strong className="mono-num">2</strong>
-                </div>
-              </div>
-            </div>
-          </section>
         </div>
+        <nav className="sidebar-nav">
+          <Link to="/admin/tableau-de-bord" className="sidebar-link is-active" aria-current="page">Vue d’ensemble</Link>
+          <Link to="/admin/utilisateurs" className="sidebar-link">Utilisateurs</Link>
+          <Link to="/admin/cours" className="sidebar-link">Formations</Link>
+          <Link to="/admin/roles-acces" className="sidebar-link">Rôles &amp; accès</Link>
+          <Link to="/admin/securite" className="sidebar-link">Sécurité</Link>
+          <Link to="/admin/profil" className="sidebar-link">Profil</Link>
+        </nav>
+      </aside>
+
+      <div className="workspace-main stack-lg">
+        <header className="section-header">
+          <div>
+            <p className="hero-kicker">Console d’administration</p>
+            <h1 className="page-title">Vue d’ensemble</h1>
+            <p className="lead-text">Les indicateurs et activités ci-dessous proviennent des données disponibles sur le serveur.</p>
+          </div>
+          <div className="filter-toolbar">
+            <Link to="/admin/utilisateurs" className="btn btn-primary">Gérer les utilisateurs</Link>
+            <Link to="/admin/securite" className="btn btn-secondary">Journal de sécurité</Link>
+          </div>
+        </header>
+
+        {error && <p className="error-message" role="alert">{error}</p>}
+
+        <section className="kpi-strip" aria-label="Indicateurs de la plateforme">
+          <div className="kpi-item"><div className="kpi-value">{loading ? '—' : overview?.userTotal ?? 0}</div><div className="kpi-label">Comptes utilisateurs</div></div>
+          <div className="kpi-item"><div className="kpi-value">{loading ? '—' : overview?.courseTotal ?? 0}</div><div className="kpi-label">Formations</div></div>
+          <div className="kpi-item"><div className="kpi-value">{loading ? '—' : overview?.publishedTotal ?? 0}</div><div className="kpi-label">Formations publiées</div></div>
+        </section>
+
+        <section className="two-col-panels" aria-label="Activité récente">
+          <div className="surface-panel stack-md">
+            <div className="panel-header">
+              <div>
+                <h2 className="card-title">Comptes récemment créés</h2>
+                <p className="muted-text">Les derniers comptes renvoyés par le service utilisateurs.</p>
+              </div>
+              <Link to="/admin/utilisateurs" className="btn btn-secondary btn-sm">Tous les comptes</Link>
+            </div>
+            {loading && <p role="status">Chargement des comptes…</p>}
+            {!loading && !error && !overview?.users.length && <p className="muted-text">Aucun compte à afficher.</p>}
+            {overview?.users.map((account) => (
+              <div className="admin-activity-row" key={account.id}>
+                <span className="topbar-user-avatar" aria-hidden="true">{(account.name || '?').trim().charAt(0).toLocaleUpperCase('fr')}</span>
+                <div className="admin-activity-copy">
+                  <strong>{account.name}</strong>
+                  <span className="muted-text">{account.email}</span>
+                </div>
+                <span className="status-label is-info">{account.role}</span>
+              </div>
+            ))}
+          </div>
+
+          <div className="surface-panel stack-md">
+            <div className="panel-header">
+              <div>
+                <h2 className="card-title">Formations récentes</h2>
+                <p className="muted-text">État du catalogue et raccourcis de modération.</p>
+              </div>
+              <Link to="/admin/cours" className="btn btn-secondary btn-sm">Gérer</Link>
+            </div>
+            {loading && <p role="status">Chargement des formations…</p>}
+            {!loading && !error && !overview?.courses.length && <p className="muted-text">Aucune formation à afficher.</p>}
+            {overview?.courses.map((course) => (
+              <div className="admin-activity-row" key={course.id}>
+                <div className="admin-activity-copy">
+                  <strong>{course.titre}</strong>
+                  <span className="muted-text">{course.user?.name || course.userId || 'Auteur indisponible'}</span>
+                </div>
+                <span className={`status-label ${course.status === 'published' ? 'is-success' : course.status === 'archived' ? 'is-info' : 'is-warning'}`}>
+                  {course.status === 'published' ? 'Publié' : course.status === 'archived' ? 'Archivé' : 'Brouillon'}
+                </span>
+              </div>
+            ))}
+          </div>
+        </section>
       </div>
-    
-    </>
+    </div>
   )
 }

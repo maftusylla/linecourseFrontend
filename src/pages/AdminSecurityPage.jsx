@@ -1,162 +1,163 @@
-import { images } from '../assets/images.js'
-import { Link } from 'react-router-dom'
+import { useEffect, useState } from 'react'
+import { apiRequest } from '../services/api.js'
+
+function formatDate(value) {
+  if (!value) return '—'
+  const date = new Date(value)
+  return Number.isNaN(date.getTime())
+    ? '—'
+    : new Intl.DateTimeFormat('fr-FR', { dateStyle: 'medium', timeStyle: 'short' }).format(date)
+}
 
 export default function AdminSecurityPage() {
+  const [users, setUsers] = useState([])
+  const [selectedId, setSelectedId] = useState('')
+  const [events, setEvents] = useState([])
+  const [eventsForUserId, setEventsForUserId] = useState('')
+  const [search, setSearch] = useState('')
+  const [loadingUsers, setLoadingUsers] = useState(true)
+  const [loadingEvents, setLoadingEvents] = useState(false)
+  const [error, setError] = useState('')
+  const [notice, setNotice] = useState('')
+  const [revoking, setRevoking] = useState(false)
+
+  useEffect(() => {
+    let active = true
+    const parameters = new URLSearchParams({ page: '1', per_page: '100' })
+    if (search.trim()) parameters.set('search', search.trim())
+
+    apiRequest(`/users?${parameters.toString()}`)
+      .then((result) => {
+        if (!active) return
+        const accounts = Array.isArray(result) ? result : []
+        setUsers(accounts)
+        const nextId = accounts.some((account) => account.id === selectedId) ? selectedId : accounts[0]?.id || ''
+        if (nextId !== selectedId) setLoadingEvents(Boolean(nextId))
+        setSelectedId(nextId)
+      })
+      .catch((requestError) => {
+        if (active) setError(requestError.message)
+      })
+      .finally(() => {
+        if (active) setLoadingUsers(false)
+      })
+
+    return () => {
+      active = false
+    }
+  }, [search, selectedId])
+
+  useEffect(() => {
+    if (!selectedId) return undefined
+
+    let active = true
+    apiRequest(`/users/${selectedId}/security-events`)
+      .then((result) => {
+        if (!active) return
+        setEvents(Array.isArray(result) ? result : [])
+        setEventsForUserId(selectedId)
+      })
+      .catch((requestError) => {
+        if (active) setError(requestError.message)
+      })
+      .finally(() => {
+        if (active) setLoadingEvents(false)
+      })
+    return () => {
+      active = false
+    }
+  }, [selectedId])
+
+  async function revokeSessions() {
+    const account = users.find((item) => item.id === selectedId)
+    if (!account || !window.confirm(`Révoquer toutes les sessions de ${account.name} ?`)) return
+    setRevoking(true)
+    setError('')
+    setNotice('')
+    try {
+      const result = await apiRequest(`/users/${account.id}/revoke-sessions`, { method: 'POST' })
+      setNotice(result?.message || `Les sessions de ${account.name} ont été révoquées.`)
+    } catch (requestError) {
+      setError(requestError.message)
+    } finally {
+      setRevoking(false)
+    }
+  }
+
+  const selectedUser = users.find((account) => account.id === selectedId)
+
   return (
-    <>
+    <section className="stack-lg">
+      <header className="section-header">
+        <div>
+          <p className="hero-kicker">Administration</p>
+          <h1 className="page-title">Sécurité &amp; événements</h1>
+          <p className="lead-text">Consultez l’audit d’un compte et révoquez ses sessions à la demande.</p>
+        </div>
+      </header>
 
-      <div className="workspace-shell">
-        <aside className="workspace-sidebar" aria-label="Menu d'administration">
-          <div className="sidebar-heading">
-            <div className="author-inline">
-              <img src={images.instructorPortrait} alt="Aminata Touré" className="avatar-md" referrerPolicy="no-referrer" />
-              <div>
-                <div><strong>Aminata Touré</strong></div>
-                <div className="muted-text">Administratrice</div>
-              </div>
-            </div>
-          </div>
-          <nav className="sidebar-nav">
-            <Link to="/admin/tableau-de-bord" className="sidebar-link">Tableau de bord</Link>
-            <Link to="/admin/utilisateurs" className="sidebar-link">Utilisateurs</Link>
-            <Link to="/admin/cours" className="sidebar-link">Cours</Link>
-            <Link to="/admin/roles-acces" className="sidebar-link">Rôles &amp; accès</Link>
-            <Link to="/admin/securite" className="sidebar-link is-active" aria-current="page">Sécurité</Link>
-            <Link to="/admin/profil" className="sidebar-link">Profil &amp; sécurité</Link>
-          </nav>
-        </aside>
-
-        <div className="workspace-main">
-          <section className="stack-md" aria-labelledby="security-heading">
-            <div>
-              <h1 className="page-title" id="security-heading">Sécurité &amp; journal des événements</h1>
-              <p className="lead-text">
-                Consultez l’historique des événements d’authentification et contrôlez les sessions ouvertes.
-              </p>
-            </div>
-
-            <form className="surface-panel filter-toolbar" action="#" method="get" aria-label="Filtrer les événements de sécurité">
-              <div className="search-input-wrap" style={{ flex: '1 1 250px' }}>
-                <svg className="search-icon" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" aria-hidden="true">
-                  <circle cx="11" cy="11" r="8" />
-                  <path d="m21 21-4.3-4.3" />
-                </svg>
-                <input type="search" className="input" placeholder="Filtrer par utilisateur ou IP..." aria-label="Filtrer par utilisateur ou IP" />
-              </div>
-
-              <div className="segmented" role="group" aria-label="Filtrer par type d'événement">
-                <Link to="/admin/securite" className="segmented-item is-active">Tous</Link>
-                <Link to="/admin/securite" className="segmented-item">Connexions</Link>
-                <Link to="/admin/securite" className="segmented-item">Échecs</Link>
-                <Link to="/admin/securite" className="segmented-item">Mots de passe</Link>
-              </div>
-            </form>
-          </section>
-
-          <section className="surface-panel stack-md" aria-labelledby="audit-events-heading">
-            <div className="panel-header">
-              <div>
-                <h2 className="card-title" id="audit-events-heading">Événements récents d’authentification</h2>
-                <p className="muted-text">Journalisation statique à titre de maquette visuelle.</p>
-              </div>
-            </div>
-
-            <div className="table-wrap">
-              <table className="data-table">
-                <thead>
-                  <tr>
-                    <th>Horodatage</th>
-                    <th>Événement</th>
-                    <th>Compte concerné</th>
-                    <th>Adresse IP</th>
-                    <th>Résultat</th>
-                  </tr>
-                </thead>
-                <tbody>
-                  <tr>
-                    <td className="mono-num">25 nov. 2026 · 09:42</td>
-                    <td>Connexion par mot de passe</td>
-                    <td>moussa.diop@linecourse.edu</td>
-                    <td className="mono-num">192.168.1.12</td>
-                    <td><span className="status-label is-success">Succès</span></td>
-                  </tr>
-                  <tr>
-                    <td className="mono-num">25 nov. 2026 · 09:18</td>
-                    <td>Tentative de connexion</td>
-                    <td>cheikh.gueye@linecourse.edu</td>
-                    <td className="mono-num">41.82.194.88</td>
-                    <td><span className="status-label is-danger">Échec (mot de passe)</span></td>
-                  </tr>
-                  <tr>
-                    <td className="mono-num">24 nov. 2026 · 21:05</td>
-                    <td>Vérification d’adresse e-mail</td>
-                    <td>mariama.ba@linecourse.edu</td>
-                    <td className="mono-num">105.235.112.40</td>
-                    <td><span className="status-label is-success">Confirmée</span></td>
-                  </tr>
-                  <tr>
-                    <td className="mono-num">24 nov. 2026 · 17:30</td>
-                    <td>Réinitialisation du mot de passe</td>
-                    <td>ibrahima.fall@linecourse.edu</td>
-                    <td className="mono-num">41.82.190.15</td>
-                    <td><span className="status-label is-info">Jeton consommé</span></td>
-                  </tr>
-                  <tr>
-                    <td className="mono-num">24 nov. 2026 · 14:12</td>
-                    <td>Désactivation administrative</td>
-                    <td>oumar.sarr@linecourse.edu</td>
-                    <td className="mono-num">192.168.1.8</td>
-                    <td><span className="status-label is-warning">Sessions révoquées</span></td>
-                  </tr>
-                </tbody>
-              </table>
-            </div>
-          </section>
-
-          <section className="surface-panel stack-md" aria-labelledby="global-sessions-heading">
-            <div className="panel-header">
-              <div>
-                <h2 className="card-title" id="global-sessions-heading">Supervision des sessions actives</h2>
-                <p className="muted-text">Révoquez manuellement une session active en cas d’anomalie.</p>
-              </div>
-            </div>
-            <div className="table-wrap">
-              <table className="data-table">
-                <thead>
-                  <tr>
-                    <th>Utilisateur</th>
-                    <th>Appareil</th>
-                    <th>Adresse IP</th>
-                    <th>Expiration du rafraîchissement</th>
-                    <th className="col-right">Action</th>
-                  </tr>
-                </thead>
-                <tbody>
-                  <tr>
-                    <td>Awa Ndiaye</td>
-                    <td>Firefox · Linux Desktop</td>
-                    <td className="mono-num">192.168.1.24</td>
-                    <td className="mono-num">02 déc. 2026</td>
-                    <td className="col-right">
-                      <button type="button" className="btn btn-danger btn-sm">Révoquer</button>
-                    </td>
-                  </tr>
-                  <tr>
-                    <td>Moussa Diop</td>
-                    <td>Firefox · macOS</td>
-                    <td className="mono-num">192.168.1.12</td>
-                    <td className="mono-num">02 déc. 2026</td>
-                    <td className="col-right">
-                      <button type="button" className="btn btn-danger btn-sm">Révoquer</button>
-                    </td>
-                  </tr>
-                </tbody>
-              </table>
-            </div>
-          </section>
+      <div className="alert-banner is-info" role="note">
+        <div>
+          <strong className="alert-title">Portée des données disponibles</strong>
+          <span>Le backend expose le journal de sécurité par utilisateur et la révocation de toutes ses sessions. Il ne fournit pas de journal global ni de liste globale des sessions actives.</span>
         </div>
       </div>
-    
-    </>
+
+      {error && <p className="error-message" role="alert">{error}</p>}
+      {notice && <p className="alert-banner is-success" role="status">{notice}</p>}
+
+      <section className="surface-panel stack-md" aria-labelledby="security-account-heading">
+        <div className="panel-header">
+          <div>
+            <h2 className="card-title" id="security-account-heading">Compte à examiner</h2>
+            <p className="muted-text">La recherche et la sélection chargent les événements associés.</p>
+          </div>
+          <button type="button" className="btn btn-danger btn-sm" onClick={revokeSessions} disabled={!selectedUser || revoking}>
+            {revoking ? 'Révocation…' : 'Révoquer toutes les sessions'}
+          </button>
+        </div>
+        <div className="form-grid-2">
+          <label className="field">
+            <span className="field-label">Rechercher un compte</span>
+            <input className="input" type="search" value={search} onChange={(event) => { setLoadingUsers(true); setError(''); setSearch(event.target.value) }} placeholder="Nom ou adresse e-mail" />
+          </label>
+          <label className="field">
+            <span className="field-label">Utilisateur</span>
+            <select className="select" value={selectedId} onChange={(event) => { setLoadingEvents(true); setError(''); setSelectedId(event.target.value) }} disabled={loadingUsers || !users.length}>
+              {users.length === 0 && <option value="">Aucun utilisateur disponible</option>}
+              {users.map((account) => <option key={account.id} value={account.id}>{account.name} — {account.email}</option>)}
+            </select>
+          </label>
+        </div>
+      </section>
+
+      <section className="surface-panel stack-md" aria-labelledby="security-events-heading">
+        <div className="panel-header">
+          <div>
+            <h2 className="card-title" id="security-events-heading">Journal d’authentification</h2>
+            <p className="muted-text">{selectedUser ? `Événements liés à ${selectedUser.name}.` : 'Sélectionnez un compte pour afficher son historique.'}</p>
+          </div>
+          {selectedUser && <span className="status-label is-info">{selectedUser.role}</span>}
+        </div>
+        <div className="table-wrap">
+          <table className="data-table">
+            <thead><tr><th>Date</th><th>Événement</th><th>Résultat</th><th>Adresse IP</th><th>Client</th></tr></thead>
+            <tbody>
+              {(loadingEvents || eventsForUserId !== selectedId) && <tr><td colSpan="5" role="status">Chargement des événements…</td></tr>}
+              {!loadingEvents && eventsForUserId === selectedId && events.length === 0 && <tr><td colSpan="5">Aucun événement de sécurité retourné pour ce compte.</td></tr>}
+              {!loadingEvents && eventsForUserId === selectedId && events.map((event) => (
+                <tr key={event.id}>
+                  <td className="mono-num">{formatDate(event.created_at)}</td>
+                  <td>{event.type}</td>
+                  <td><span className={`status-label ${event.status === 'success' ? 'is-success' : event.status === 'failed' ? 'is-danger' : 'is-info'}`}>{event.status || 'Enregistré'}</span></td>
+                  <td className="mono-num">{event.ip_address || '—'}</td>
+                  <td>{event.user_agent || '—'}</td>
+                </tr>
+              ))}
+            </tbody>
+          </table>
+        </div>
+      </section>
+    </section>
   )
 }

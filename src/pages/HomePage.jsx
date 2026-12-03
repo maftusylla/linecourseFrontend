@@ -1,8 +1,31 @@
-import { images } from '../assets/images.js'
+import { useEffect, useState } from 'react'
 import { Link } from 'react-router-dom'
 import CourseCatalogue from '../components/CourseCatalogue.jsx'
+import { apiRequest } from '../services/api.js'
+import { images } from '../assets/images.js'
 
 export default function HomePage() {
+  const [featuredCourses, setFeaturedCourses] = useState([])
+  const [featuredLoading, setFeaturedLoading] = useState(true)
+  const [featuredError, setFeaturedError] = useState('')
+
+  useEffect(() => {
+    let cancelled = false
+
+    apiRequest('/courses/public?page=1&per_page=2', { returnFullResponse: true })
+      .then((result) => {
+        if (!cancelled) setFeaturedCourses(result?.data || [])
+      })
+      .catch((requestError) => {
+        if (!cancelled) setFeaturedError(requestError.message)
+      })
+      .finally(() => {
+        if (!cancelled) setFeaturedLoading(false)
+      })
+
+    return () => { cancelled = true }
+  }, [])
+
 return ( 
     <>
       <section className="hero-split" aria-labelledby="hero-heading">
@@ -36,18 +59,6 @@ return (
 
       <section className="kpi-strip" aria-label="Aperçu de l'offre de formation">
         <div className="kpi-item">
-          <div className="kpi-value">6</div>
-          <div className="kpi-label">Formations publiées</div>
-        </div>
-        <div className="kpi-item">
-          <div className="kpi-value">19</div>
-          <div className="kpi-label">Modules pédagogiques</div>
-        </div>
-        <div className="kpi-item">
-          <div className="kpi-value">64</div>
-          <div className="kpi-label">Leçons détaillées</div>
-        </div>
-        <div className="kpi-item">
           <div className="kpi-value">0–100%</div>
           <div className="kpi-label">Suivi individuel d’avancement</div>
         </div>
@@ -64,79 +75,37 @@ return (
         </div>
 
         <div className="course-grid-2">
-          <article className="course-card">
-            <div className="media-frame">
-              <img
-                src={images.courseArchitecture}
-                alt="Architecture Express & TypeScript Modulaire"
-                referrerPolicy="no-referrer"
-              />
-            </div>
-            <div className="course-card-body">
-              <div className="meta-line">
-                <span>Backend</span>
-                <span aria-hidden="true">·</span>
-                <span className="mono-num">4 modules</span>
-                <span aria-hidden="true">·</span>
-                <span className="mono-num">12 leçons</span>
-                <span aria-hidden="true">·</span>
-                <span className="status-label is-success">Publié</span>
-              </div>
-              <h3 className="card-title">Architecture Express &amp; TypeScript Modulaire</h3>
-              <p className="course-card-desc">
-                Concevez des applications Node.js maintenables avec validation stricte des entrées, services découplés et gestion unifiée des erreurs.
-              </p>
-              <div className="course-card-footer">
-                <div className="author-inline">
-                  <img
-                    src={images.instructorPortrait}
-                    alt="Moussa Diop"
-                    className="avatar-sm"
-                    referrerPolicy="no-referrer"
-                  />
-                  <span className="muted-text">Moussa Diop</span>
-                </div>
-                <Link to="/formations/architecture-express-typescript-modulaire" className="btn btn-primary btn-sm">Consulter la fiche</Link>
-              </div>
-            </div>
-          </article>
+          {featuredCourses.map((course) => {
+            const modules = course.modules || []
+            const lessons = modules.reduce((total, module) => total + (module.lessons?.length || 0), 0)
 
-          <article className="course-card">
-            <div className="media-frame">
-              <img
-                src={images.courseSecurity}
-                alt="Sécurité des API, JWT & Rotation des Sessions"
-                referrerPolicy="no-referrer"
-              />
-            </div>
-            <div className="course-card-body">
-              <div className="meta-line">
-                <span>Sécurité</span>
-                <span aria-hidden="true">·</span>
-                <span className="mono-num">3 modules</span>
-                <span aria-hidden="true">·</span>
-                <span className="mono-num">10 leçons</span>
-                <span aria-hidden="true">·</span>
-                <span className="status-label is-success">Publié</span>
-              </div>
-              <h3 className="card-title">Sécurité des API, JWT &amp; Rotation des Sessions</h3>
-              <p className="course-card-desc">
-                Maîtrisez l’authentification par jetons, le renouvellement sécurisé, la vérification d’e-mail et le contrôle d’accès par rôles.
-              </p>
-              <div className="course-card-footer">
-                <div className="author-inline">
-                  <img
-                    src={images.instructorPortrait}
-                    alt="Moussa Diop"
-                    className="avatar-sm"
-                    referrerPolicy="no-referrer"
-                  />
-                  <span className="muted-text">Moussa Diop</span>
+            return (
+              <article className="course-card" key={course.id}>
+                <div className="media-frame">
+                  <img src={course.imageUrl || images.courseArchitecture} alt={course.titre} />
                 </div>
-                <Link to="/formations/architecture-express-typescript-modulaire" className="btn btn-primary btn-sm">Consulter la fiche</Link>
-              </div>
-            </div>
-          </article>
+                <div className="course-card-body">
+                  <div className="meta-line">
+                    <span className="mono-num">{modules.length} modules</span>
+                    <span aria-hidden="true">·</span>
+                    <span className="mono-num">{lessons} leçons</span>
+                    <span aria-hidden="true">·</span>
+                    <span className="status-label is-success">Publié</span>
+                  </div>
+                  <h3 className="card-title">{course.titre}</h3>
+                  <p className="course-card-desc">{course.description}</p>
+                  <div className="course-card-footer">
+                    <Link to={`/formations/${course.id}`} className="btn btn-primary btn-sm">Consulter la fiche</Link>
+                  </div>
+                </div>
+              </article>
+            )
+          })}
+          {featuredLoading && <p role="status">Chargement des formations mises en avant…</p>}
+          {featuredError && <p className="error-message" role="alert">{featuredError}</p>}
+          {!featuredLoading && !featuredError && !featuredCourses.length && (
+            <p className="muted-text">Aucune formation publiée pour le moment.</p>
+          )}
         </div>
       </section>
 
@@ -150,19 +119,7 @@ return (
           <Link to="/catalogue" className="btn btn-secondary btn-sm">Filtrer dans le catalogue</Link>
         </div>
 
-        <div className="surface-panel filter-toolbar" aria-label="Catégories de cours">
-          <div className="segmented" role="group" aria-label="Catégories disponibles">
-            <Link to="/catalogue" className="segmented-item is-active">Toutes</Link>
-            <Link to="/catalogue" className="segmented-item">Backend</Link>
-            <Link to="/catalogue" className="segmented-item">Sécurité</Link>
-            <Link to="/catalogue" className="segmented-item">Interfaces</Link>
-            <Link to="/catalogue" className="segmented-item">Données</Link>
-            <Link to="/catalogue" className="segmented-item">Qualité logicielle</Link>
-            <Link to="/catalogue" className="segmented-item">Pédagogie</Link>
-          </div>
-        </div>
-
-      <CourseCatalogue showHeader={false} />
+        <CourseCatalogue showHeader={false} />
       </section>
 
       
@@ -184,13 +141,13 @@ return (
           <div className="stack-sm">
             <h3 className="card-title">02. Suivi précis de la progression</h3>
             <p className="muted-text">
-              Une fois inscrit avec un compte vérifié, chaque leçon enregistre votre taux d’avancement de 0 à 100 % et calcule la progression globale du cours.
+              Une fois inscrit, chaque leçon enregistre votre taux d’avancement de 0 à 100 % et calcule la progression globale du cours.
             </p>
           </div>
           <div className="stack-sm">
             <h3 className="card-title">03. Comptes sécurisés et vérifiés</h3>
             <p className="muted-text">
-              L’inscription inclut la confirmation par adresse e-mail, le renouvellement sécurisé du mot de passe et la maîtrise de vos sessions actives.
+              L’inscription inclut le renouvellement sécurisé du mot de passe et la maîtrise de vos sessions actives.
             </p>
           </div>
         </div>
@@ -210,5 +167,4 @@ return (
     </>
   )
 }
-          
           

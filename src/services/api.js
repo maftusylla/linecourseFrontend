@@ -1,4 +1,4 @@
-const API_URL = import.meta.env.VITE_API_URL
+const API_URL = (import.meta.env.VITE_API_URL || '/api').replace(/\/$/, '')
 
 let accessToken = null
 let refreshPromise = null
@@ -20,39 +20,68 @@ export function clearAccessToken() {
 }
 
 async function sendRequest(endpoint, options = {}) {
+  const headers = new Headers(options.headers || {})
+  const hasBody = options.body !== undefined && options.body !== null
+
+  if (hasBody && !(options.body instanceof FormData) && !headers.has('Content-Type')) {
+    headers.set('Content-Type', 'application/json')
+  }
+
+  if (accessToken) {
+    headers.set('Authorization', `Bearer ${accessToken}`)
+  }
+
   return fetch(`${API_URL}${endpoint}`, {
     ...options,
     credentials: 'include',
-    headers: {
-      'Content-Type': 'application/json',
-      ...(accessToken
-        ? { Authorization: `Bearer ${accessToken}` }
-        : {}),
-      ...options.headers,
-    },
+    headers,
   })
+}
+
+async function readResponse(response) {
+  const contentType = response.headers.get('content-type') || ''
+
+  if (response.status === 204 || !contentType.includes('application/json')) {
+    return null
+  }
+
+  try {
+    return await response.json()
+  } catch {
+    return null
+  }
 }
 
 async function refreshAccessToken() {
   if (!refreshPromise) {
     refreshPromise = (async () => {
-      const response = await sendRequest('/auth/refresh', {
-        method: 'POST',
-      })
+      let response
 
-      const result = await response.json()
+      try {
+        response = await sendRequest('/auth/refresh', { method: 'POST' })
+      } catch {
+        throw new Error('Impossible de joindre le serveur. Vérifiez votre connexion.')
+      }
+
+      const result = await readResponse(response)
 
       if (!response.ok) {
         clearAccessToken()
         throw new Error(
-          result.error?.message ||
+          result?.error?.message || result?.error ||
           'Votre session a expiré. Reconnectez-vous.',
         )
       }
 
-      setAccessToken(result.data.access_token)
+      const token = result?.data?.access_token || result?.access_token
 
-      return result.data.access_token
+      if (!token) {
+        throw new Error('Le renouvellement de session a retourné une réponse invalide.')
+      }
+
+      setAccessToken(token)
+
+      return token
     })().finally(() => {
       refreshPromise = null
     })
@@ -68,7 +97,13 @@ export async function apiRequest(endpoint, options = {}) {
     ...fetchOptions
   } = options
 
-  let response = await sendRequest(endpoint, fetchOptions)
+  let response
+
+  try {
+    response = await sendRequest(endpoint, fetchOptions)
+  } catch {
+    throw new Error('Impossible de joindre le serveur. Vérifiez votre connexion.')
+  }
 
   if (
     response.status === 401 &&
@@ -76,18 +111,23 @@ export async function apiRequest(endpoint, options = {}) {
     !NO_REFRESH_ENDPOINTS.has(endpoint)
   ) {
     await refreshAccessToken()
-    response = await sendRequest(endpoint, fetchOptions)
+    try {
+      response = await sendRequest(endpoint, fetchOptions)
+    } catch {
+      throw new Error('Impossible de joindre le serveur. Vérifiez votre connexion.')
+    }
   }
 
-  const result = await response.json()
+  const result = await readResponse(response)
 
   if (!response.ok) {
     throw new Error(
-      result.error?.message || 'Une erreur est survenue.',
+      result?.error?.message || result?.error || result?.message ||
+      'Une erreur est survenue.',
     )
   }
 
-  return returnFullResponse ? result : result.data
+  return returnFullResponse ? result : (result?.data ?? result)
 }
 
 export async function restoreSession() {

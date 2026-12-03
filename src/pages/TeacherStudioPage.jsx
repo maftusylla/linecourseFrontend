@@ -1,203 +1,341 @@
-import { images } from '../assets/images.js'
-import { Link } from 'react-router-dom'
+import { useEffect, useState } from 'react'
+import { Link, useSearchParams } from 'react-router-dom'
+import { useAuth } from '../contexts/AuthContext.jsx'
+import { apiRequest } from '../services/api.js'
 
 export default function TeacherStudioPage() {
-  return (
-    <>
+  const { user } = useAuth()
+  const [searchParams] = useSearchParams()
+  const requestedCourseId = searchParams.get('courseId')
+  const [courses, setCourses] = useState([])
+  const [course, setCourse] = useState(null)
+  const [modules, setModules] = useState([])
+  const [selectedModule, setSelectedModule] = useState(null)
+  const [editingLesson, setEditingLesson] = useState(null)
+  const [error, setError] = useState('')
+  const [notice, setNotice] = useState('')
+  const [loading, setLoading] = useState(true)
+  const [saving, setSaving] = useState(false)
+  const [busyAction, setBusyAction] = useState('')
 
-      <div className="workspace-shell">
-        <aside className="workspace-sidebar" aria-label="Menu de l'espace enseignant">
-          <div className="sidebar-heading">
-            <div className="author-inline">
-              <img src={images.instructorPortrait} alt="Moussa Diop" className="avatar-md" referrerPolicy="no-referrer" />
-              <div>
-                <div><strong>Moussa Diop</strong></div>
-                <div className="muted-text">Enseignant</div>
-              </div>
+  async function loadModules(courseId) {
+    if (!courseId) return
+    const result = await apiRequest(`/courses/${courseId}/modules?page=1&per_page=100`)
+    setModules(result || [])
+    setSelectedModule((current) => result?.find((item) => item.id === current?.id) || result?.[0] || null)
+  }
+
+  useEffect(() => {
+    let active = true
+    async function loadCourses() {
+      setLoading(true)
+      try {
+        const first = await apiRequest('/courses?page=1&per_page=100', { returnFullResponse: true })
+        const totalPages = Math.max(1, first?.meta?.total_pages || 1)
+        const otherPages = await Promise.all(
+          Array.from({ length: totalPages - 1 }, (_, index) =>
+            apiRequest(`/courses?page=${index + 2}&per_page=100`, { returnFullResponse: true })),
+        )
+        if (!active) return
+        const ownedCourses = [first, ...otherPages]
+          .flatMap((result) => Array.isArray(result?.data) ? result.data : [])
+          .filter((item) => item.userId === user?.id)
+        setCourses(ownedCourses)
+        setCourse(ownedCourses.find((item) => item.id === requestedCourseId) || ownedCourses[0] || null)
+      } catch (requestError) {
+        if (active) setError(requestError.message)
+      } finally {
+        if (active) setLoading(false)
+      }
+    }
+    void loadCourses()
+    return () => { active = false }
+  }, [requestedCourseId, user?.id])
+
+  useEffect(() => {
+    if (!course?.id) return
+    let active = true
+    void apiRequest(`/courses/${course.id}/modules?page=1&per_page=100`)
+      .then((result) => {
+        if (!active) return
+        const items = Array.isArray(result) ? result : []
+        setModules(items)
+        setSelectedModule(items[0] || null)
+      })
+      .catch((requestError) => { if (active) setError(requestError.message) })
+    return () => { active = false }
+  }, [course?.id])
+
+  async function saveCourse(event) {
+    event.preventDefault()
+    const formElement = event.currentTarget
+    const values = Object.fromEntries(new FormData(formElement).entries())
+    if (!values.imageUrl) values.imageUrl = null
+    setSaving(true)
+    setError('')
+    setNotice('')
+    try {
+      const saved = course
+        ? await apiRequest(`/courses/${course.id}`, { method: 'PATCH', body: JSON.stringify(values) })
+        : await apiRequest('/courses', { method: 'POST', body: JSON.stringify(values) })
+      setCourse(saved)
+      setCourses((current) => course ? current.map((item) => item.id === saved.id ? saved : item) : [...current, saved])
+      setNotice('Formation enregistrée.')
+    } catch (requestError) { setError(requestError.message) }
+    finally { setSaving(false) }
+  }
+
+  async function publishCourse() {
+    if (!course) return
+    if (!window.confirm(`Publier « ${course.titre} » ?`)) return
+    setBusyAction('publish')
+    setError('')
+    setNotice('')
+    try {
+      const published = await apiRequest(`/courses/${course.id}/publish`, { method: 'PATCH' })
+      setCourse(published)
+      setCourses((current) => current.map((item) => item.id === published.id ? published : item))
+      setNotice('Formation publiée.')
+    } catch (requestError) { setError(requestError.message) }
+    finally { setBusyAction('') }
+  }
+
+  async function createModule(event) {
+    event.preventDefault()
+    const formElement = event.currentTarget
+    const values = Object.fromEntries(new FormData(formElement).entries())
+    setBusyAction('create-module')
+    setError('')
+    try {
+      await apiRequest(`/courses/${course.id}/modules`, { method: 'POST', body: JSON.stringify(values) })
+      formElement.reset()
+      await loadModules(course.id)
+      setNotice('Module ajouté.')
+    } catch (requestError) { setError(requestError.message) }
+    finally { setBusyAction('') }
+  }
+
+  async function createLesson(event) {
+    event.preventDefault()
+    if (!selectedModule) return
+    const formElement = event.currentTarget
+    const values = Object.fromEntries(new FormData(formElement).entries())
+    setBusyAction('create-lesson')
+    setError('')
+    try {
+      await apiRequest(`/courses/modules/${selectedModule.id}/lessons`, { method: 'POST', body: JSON.stringify(values) })
+      formElement.reset()
+      await loadModules(course.id)
+      setNotice('Leçon ajoutée.')
+    } catch (requestError) { setError(requestError.message) }
+    finally { setBusyAction('') }
+  }
+
+  async function updateModule(event) {
+    event.preventDefault()
+    if (!course || !selectedModule) return
+    const values = Object.fromEntries(new FormData(event.currentTarget).entries())
+    setBusyAction('update-module')
+    setError('')
+    try {
+      await apiRequest(`/courses/${course.id}/modules/${selectedModule.id}`, {
+        method: 'PATCH',
+        body: JSON.stringify(values),
+      })
+      await loadModules(course.id)
+      setNotice('Module mis à jour.')
+    } catch (requestError) {
+      setError(requestError.message)
+    } finally {
+      setBusyAction('')
+    }
+  }
+
+  async function updateLesson(event) {
+    event.preventDefault()
+    if (!selectedModule || !editingLesson) return
+    const values = Object.fromEntries(new FormData(event.currentTarget).entries())
+    setBusyAction(`update-lesson:${editingLesson.id}`)
+    setError('')
+    try {
+      await apiRequest(`/courses/modules/${selectedModule.id}/lessons/${editingLesson.id}`, {
+        method: 'PATCH',
+        body: JSON.stringify(values),
+      })
+      setEditingLesson(null)
+      await loadModules(course.id)
+      setNotice('Leçon mise à jour.')
+    } catch (requestError) {
+      setError(requestError.message)
+    } finally {
+      setBusyAction('')
+    }
+  }
+
+  async function removeLesson(lesson) {
+    if (!selectedModule || !window.confirm(`Supprimer la leçon « ${lesson.titre} » ?`)) return
+    setBusyAction(`delete-lesson:${lesson.id}`)
+    setError('')
+    try {
+      await apiRequest(`/courses/modules/${selectedModule.id}/lessons/${lesson.id}`, { method: 'DELETE' })
+      await loadModules(course.id)
+      setNotice('Leçon supprimée.')
+    } catch (requestError) {
+      setError(requestError.message)
+    } finally {
+      setBusyAction('')
+    }
+  }
+
+  async function removeModule(moduleId) {
+    const module = modules.find((item) => item.id === moduleId)
+    if (!module || !window.confirm(`Supprimer le module « ${module.titre} » et son contenu ?`)) return
+    setBusyAction(`delete-module:${moduleId}`)
+    setError('')
+    try {
+      await apiRequest(`/courses/${course.id}/modules/${moduleId}`, { method: 'DELETE' })
+      await loadModules(course.id)
+      setNotice('Module supprimé.')
+    } catch (requestError) {
+      setError(requestError.message)
+    } finally {
+      setBusyAction('')
+    }
+  }
+
+  if (loading) return <p>Chargement du studio...</p>
+
+  return (
+    <div className="workspace-shell">
+      <aside className="workspace-sidebar" aria-label="Menu de l'espace enseignant">
+        <nav className="sidebar-nav">
+          <Link to="/enseignant/tableau-de-bord" className="sidebar-link">Tableau de bord</Link>
+          <Link to="/enseignant/cours-crees" className="sidebar-link">Mes formations</Link>
+          <Link to="/enseignant/studio" className="sidebar-link is-active" aria-current="page">Studio pédagogique</Link>
+          <Link to="/enseignant/inscriptions" className="sidebar-link">Inscriptions</Link>
+          <Link to={course ? `/enseignant/lives?courseId=${course.id}` : '/enseignant/lives'} className="sidebar-link">Classes virtuelles</Link>
+        </nav>
+      </aside>
+
+      <div className="workspace-main stack-lg">
+        <section className="stack-md" aria-labelledby="studio-heading">
+          <div className="section-header">
+            <div>
+              <p className="hero-kicker">Espace enseignant</p>
+              <h1 className="page-title" id="studio-heading">Studio pédagogique</h1>
+              <p className="lead-text">Gérez vos formations, modules et leçons dans un espace unique.</p>
+            </div>
+            <div className="filter-toolbar">
+              <label className="field">
+                <span className="field-label">Formation à éditer</span>
+                <select className="select" value={course?.id || ''} onChange={(event) => { setEditingLesson(null); setCourse(courses.find((item) => item.id === event.target.value) || null) }} aria-label="Formation à éditer">
+                  <option value="">Nouvelle formation</option>
+                  {courses.map((item) => <option key={item.id} value={item.id}>{item.titre}</option>)}
+                </select>
+              </label>
             </div>
           </div>
-          <nav className="sidebar-nav">
-            <Link to="/enseignant/tableau-de-bord" className="sidebar-link">Tableau de bord</Link>
-            <Link to="/enseignant/catalogue" className="sidebar-link">Catalogue</Link>
-            <Link to="/enseignant/cours-crees" className="sidebar-link">Cours créés (4)</Link>
-            <Link to="/enseignant/studio" className="sidebar-link is-active" aria-current="page">Studio pédagogique</Link>
-            <Link to="/enseignant/inscriptions" className="sidebar-link">Inscriptions</Link>
-            <Link to="/enseignant/profil" className="sidebar-link">Profil &amp; sécurité</Link>
-          </nav>
-        </aside>
+          {(error || notice) && <p className={error ? 'error-message' : 'alert-banner is-success'} role={error ? 'alert' : 'status'}>{error || notice}</p>}
+        </section>
 
-        <div className="workspace-main">
-          <section className="stack-md" aria-labelledby="studio-heading">
-            <div className="section-header">
-              <div>
-                <div className="meta-line">
-                  <span>Studio pédagogique</span>
-                  <span aria-hidden="true">·</span>
-                  <span className="status-label is-warning">Brouillon en édition</span>
-                </div>
-                <h1 className="page-title" id="studio-heading">Journalisation structurée &amp; Diagnostic Node.js</h1>
-              </div>
-              <div className="filter-toolbar">
-                <Link to="/enseignant/cours-crees" className="btn btn-secondary">Retour aux cours créés</Link>
-                <button type="button" className="btn btn-primary">Publier la formation</button>
-              </div>
-            </div>
-          </section>
+        <form key={course?.id || 'new-course'} className="surface-panel stack-md" onSubmit={saveCourse}>
+          <div className="panel-header">
+            <div><h2 className="card-title">Informations générales</h2><p className="muted-text">Les validations et les droits de modification sont appliqués par le serveur.</p></div>
+            {course && <span className={`status-label ${course.status === 'published' ? 'is-success' : course.status === 'archived' ? 'is-info' : 'is-warning'}`}>{course.status === 'published' ? 'Publié' : course.status === 'archived' ? 'Archivé' : 'Brouillon'}</span>}
+          </div>
+          <div className="form-grid-2">
+            <div className="field"><label className="field-label" htmlFor="course-title">Titre</label><input id="course-title" name="titre" className="input" maxLength="120" defaultValue={course?.titre || ''} required /></div>
+            <div className="field"><label className="field-label" htmlFor="course-image">URL de l’image (facultative)</label><input id="course-image" name="imageUrl" type="url" className="input" defaultValue={course?.imageUrl || ''} /></div>
+          </div>
+          <div className="field"><label className="field-label" htmlFor="course-description">Description</label><textarea id="course-description" name="description" className="textarea" maxLength="1000" defaultValue={course?.description || ''} required /></div>
+          <div className="filter-toolbar">
+            <button type="submit" className="btn btn-primary" disabled={saving}>{saving ? 'Enregistrement…' : course ? 'Enregistrer la formation' : 'Créer la formation'}</button>
+            {course?.status === 'draft' && <button type="button" className="btn btn-secondary" onClick={publishCourse} disabled={Boolean(busyAction)}>{busyAction === 'publish' ? 'Publication…' : 'Publier'}</button>}
+            {course && <Link to={`/enseignant/lives?courseId=${course.id}`} className="btn btn-ghost">Programmer un live</Link>}
+          </div>
+        </form>
 
-          
-          <form className="surface-panel stack-md" action="#" method="post" aria-labelledby="course-form-heading">
+        {!course && courses.length === 0 && (
+          <div className="surface-panel catalogue-empty">
+            <h2 className="card-title">Créez votre première formation</h2>
+            <p className="muted-text">Enregistrez son titre et sa description pour pouvoir ajouter des modules et des leçons.</p>
+          </div>
+        )}
+
+        {course && <section className="two-col-panels" aria-label="Gestion des modules et leçons">
+          <div className="surface-panel stack-md">
             <div className="panel-header">
-              <div>
-                <h2 className="card-title" id="course-form-heading">Informations générales de la formation</h2>
-                <p className="muted-text">Définissez le titre, la description et le statut de visibilité dans le catalogue.</p>
-              </div>
-              <span className="status-label is-warning">Statut : Brouillon</span>
+              <div><h2 className="card-title">Modules</h2><p className="muted-text">{modules.length} module(s)</p></div>
             </div>
-
-            <div className="form-grid-2">
-              <div className="field">
-                <label className="field-label" htmlFor="course-title">Titre de la formation</label>
-                <input
-                  id="course-title"
-                  name="titre"
-                  type="text"
-                  className="input"
-                  defaultValue="Journalisation structurée & Diagnostic Node.js"
-                  required
-                />
-              </div>
-
-              <div className="field">
-                <label className="field-label" htmlFor="course-status">Statut de publication</label>
-                <select id="course-status" name="status" className="select" defaultValue="draft">
-                  <option value="draft">Brouillon (non publié)</option>
-                  <option value="published">Publié dans le catalogue</option>
-                </select>
-              </div>
-            </div>
-
-            <div className="field">
-              <label className="field-label" htmlFor="course-description">Description de la formation</label>
-              <textarea id="course-description" name="description" className="textarea" required>Apprenez à concevoir des journaux structurés avec corrélation des requêtes, filtrage des données sensibles et diagnostic rapide des erreurs en production.</textarea>
-            </div>
-
-            <div className="filter-toolbar">
-              <button type="submit" className="btn btn-primary">Enregistrer la formation</button>
-              <button type="button" className="btn btn-secondary">Passer en publié</button>
-              <button type="button" className="btn btn-danger">Supprimer ce brouillon</button>
-            </div>
-          </form>
-
-          
-          <section className="two-col-panels" aria-label="Gestion des modules et leçons">
-            <div id="modules" className="surface-panel stack-md">
-              <div className="panel-header">
-                <div>
-                  <h2 className="card-title">Modules de la formation</h2>
-                  <p className="muted-text">Organisez le programme par modules thématiques.</p>
-                </div>
-                <span className="mono-num muted-text">2 modules</span>
-              </div>
-
-              <div className="module-list">
-                <div className="module-block">
+            {modules.length === 0 && <p className="muted-text">Aucun module pour le moment. Ajoutez-en un pour organiser votre formation.</p>}
+            <div className="module-list">
+              {modules.map((module) => (
+                <article className={`module-block ${selectedModule?.id === module.id ? 'is-active' : ''}`} key={module.id}>
                   <div className="module-header">
-                    <div>
-                      <strong>1. Fondamentaux de la journalisation</strong>
-                      <div className="muted-text">3 leçons</div>
-                    </div>
-                    <div className="filter-toolbar">
-                      <button type="button" className="btn btn-ghost btn-sm">Modifier</button>
-                      <button type="button" className="btn btn-danger btn-sm">Supprimer</button>
-                    </div>
+                    <button type="button" className="btn btn-ghost" onClick={() => { setSelectedModule(module); setEditingLesson(null) }} aria-pressed={selectedModule?.id === module.id}>
+                      <strong>{module.titre}</strong>
+                    </button>
+                    <button type="button" className="btn btn-danger btn-sm" disabled={Boolean(busyAction)} onClick={() => removeModule(module.id)}>
+                      {busyAction === `delete-module:${module.id}` ? 'Suppression…' : 'Supprimer'}
+                    </button>
                   </div>
-                </div>
-
-                <div className="module-block">
-                  <div className="module-header">
-                    <div>
-                      <strong>2. Corrélation et masquage des secrets</strong>
-                      <div className="muted-text">2 leçons</div>
-                    </div>
-                    <div className="filter-toolbar">
-                      <button type="button" className="btn btn-ghost btn-sm">Modifier</button>
-                      <button type="button" className="btn btn-danger btn-sm">Supprimer</button>
-                    </div>
-                  </div>
-                </div>
-              </div>
-
-              <form className="form-grid" action="#" method="post">
-                <div className="field">
-                  <label className="field-label" htmlFor="new-module-title">Titre du nouveau module</label>
-                  <input id="new-module-title" name="titre" type="text" className="input" placeholder="Ex. 3. Exploitation des journaux en production" required />
-                </div>
-                <div className="field">
-                  <label className="field-label" htmlFor="new-module-desc">Description du module</label>
-                  <textarea id="new-module-desc" name="description" className="textarea" placeholder="Objectifs et contenu couvert par ce module..." required></textarea>
-                </div>
-                <button type="submit" className="btn btn-secondary">Ajouter le module</button>
-              </form>
+                  <p className="muted-text">{module.description}</p>
+                </article>
+              ))}
             </div>
-
-            <div id="lecons" className="surface-panel stack-md">
-              <div className="panel-header">
-                <div>
-                  <h2 className="card-title">Leçons du Module 1</h2>
-                  <p className="muted-text">Fondamentaux de la journalisation</p>
-                </div>
-                <span className="mono-num muted-text">3 leçons</span>
-              </div>
-
-              <div className="module-block">
-                <div className="lesson-row">
-                  <div>
-                    <div className="lesson-row-title">01. Journaux texte vs journaux JSON</div>
-                    <div className="muted-text">Leçon 1</div>
-                  </div>
-                  <div className="filter-toolbar">
-                    <button type="button" className="btn btn-ghost btn-sm">Éditer</button>
-                    <button type="button" className="btn btn-danger btn-sm">Supprimer</button>
-                  </div>
-                </div>
-                <div className="lesson-row">
-                  <div>
-                    <div className="lesson-row-title">02. Niveaux de gravité adaptés</div>
-                    <div className="muted-text">Leçon 2</div>
-                  </div>
-                  <div className="filter-toolbar">
-                    <button type="button" className="btn btn-ghost btn-sm">Éditer</button>
-                    <button type="button" className="btn btn-danger btn-sm">Supprimer</button>
-                  </div>
-                </div>
-                <div className="lesson-row">
-                  <div>
-                    <div className="lesson-row-title">03. Identifiant de corrélation par requête</div>
-                    <div className="muted-text">Leçon 3</div>
-                  </div>
-                  <div className="filter-toolbar">
-                    <button type="button" className="btn btn-ghost btn-sm">Éditer</button>
-                    <button type="button" className="btn btn-danger btn-sm">Supprimer</button>
-                  </div>
-                </div>
-              </div>
-
-              <form className="form-grid" action="#" method="post">
-                <div className="field">
-                  <label className="field-label" htmlFor="lesson-title-input">Titre de la leçon</label>
-                  <input id="lesson-title-input" name="titre" type="text" className="input" placeholder="Ex. 04. Tracer les temps de réponse" required />
-                </div>
-                <div className="field">
-                  <label className="field-label" htmlFor="lesson-content-input">Contenu pédagogique de la leçon</label>
-                  <textarea id="lesson-content-input" name="contenu" className="textarea" placeholder="Rédigez le contenu complet de la leçon..." required></textarea>
-                </div>
-                <button type="submit" className="btn btn-primary">Enregistrer la leçon</button>
+            {selectedModule && (
+              <form key={selectedModule.id} className="form-grid" onSubmit={updateModule}>
+                <h3 className="card-title">Modifier le module sélectionné</h3>
+                <label className="field"><span className="field-label">Titre</span><input name="titre" className="input" maxLength="120" defaultValue={selectedModule.titre} required /></label>
+                <label className="field"><span className="field-label">Description</span><textarea name="description" className="textarea" maxLength="1000" defaultValue={selectedModule.description} required /></label>
+                <button type="submit" className="btn btn-secondary" disabled={Boolean(busyAction)}>{busyAction === 'update-module' ? 'Enregistrement…' : 'Enregistrer le module'}</button>
               </form>
+            )}
+            <form className="form-grid" onSubmit={createModule}>
+              <h3 className="card-title">Ajouter un module</h3>
+              <label className="field"><span className="field-label">Titre</span><input name="titre" className="input" maxLength="120" placeholder="Ex. Bases de données" required /></label>
+              <label className="field"><span className="field-label">Description</span><textarea name="description" className="textarea" maxLength="1000" placeholder="Présentez les objectifs du module" required /></label>
+              <button type="submit" className="btn btn-secondary" disabled={Boolean(busyAction)}>{busyAction === 'create-module' ? 'Ajout…' : 'Ajouter le module'}</button>
+            </form>
+          </div>
+
+          <div className="surface-panel stack-md">
+            <div className="panel-header">
+              <div><h2 className="card-title">Leçons</h2><p className="muted-text">{selectedModule ? selectedModule.titre : 'Sélectionnez un module'}</p></div>
             </div>
-          </section>
-        </div>
+            {!selectedModule && <p className="muted-text">Sélectionnez un module pour afficher et gérer ses leçons.</p>}
+            {selectedModule && (selectedModule.lessons || []).length === 0 && <p className="muted-text">Aucune leçon dans ce module. Ajoutez la première ci-dessous.</p>}
+            {(selectedModule?.lessons || []).map((lesson) => (
+              <article className="lesson-row lesson-row--manage" key={lesson.id}>
+                {editingLesson?.id === lesson.id ? (
+                  <form className="form-grid lesson-edit-form" onSubmit={updateLesson}>
+                    <label className="field"><span className="field-label">Titre</span><input name="titre" className="input" maxLength="120" defaultValue={lesson.titre} required /></label>
+                    <label className="field"><span className="field-label">Contenu</span><textarea name="contenu" className="textarea" defaultValue={lesson.contenu || ''} required /></label>
+                    <div className="filter-toolbar">
+                      <button type="submit" className="btn btn-primary btn-sm" disabled={Boolean(busyAction)}>{busyAction === `update-lesson:${lesson.id}` ? 'Enregistrement…' : 'Enregistrer'}</button>
+                      <button type="button" className="btn btn-secondary btn-sm" onClick={() => setEditingLesson(null)}>Annuler</button>
+                    </div>
+                  </form>
+                ) : (
+                  <>
+                    <div className="lesson-row-copy"><strong className="lesson-row-title">{lesson.titre}</strong><span className="muted-text">Leçon</span></div>
+                    <div className="filter-toolbar">
+                      <button type="button" className="btn btn-secondary btn-sm" onClick={() => setEditingLesson(lesson)}>Modifier</button>
+                      <button type="button" className="btn btn-danger btn-sm" disabled={Boolean(busyAction)} onClick={() => removeLesson(lesson)}>{busyAction === `delete-lesson:${lesson.id}` ? 'Suppression…' : 'Supprimer'}</button>
+                    </div>
+                  </>
+                )}
+              </article>
+            ))}
+            <form className="form-grid" onSubmit={createLesson}>
+              <h3 className="card-title">Ajouter une leçon</h3>
+              <label className="field"><span className="field-label">Titre</span><input name="titre" className="input" maxLength="120" placeholder="Ex. Première étape" required disabled={!selectedModule || Boolean(busyAction)} /></label>
+              <label className="field"><span className="field-label">Contenu pédagogique</span><textarea name="contenu" className="textarea" placeholder="Rédigez le contenu de la leçon" required disabled={!selectedModule || Boolean(busyAction)} /></label>
+              <button type="submit" className="btn btn-primary" disabled={!selectedModule || Boolean(busyAction)}>{busyAction === 'create-lesson' ? 'Ajout…' : 'Ajouter la leçon'}</button>
+            </form>
+          </div>
+        </section>}
       </div>
-      
-    </>
+    </div>
   )
 }

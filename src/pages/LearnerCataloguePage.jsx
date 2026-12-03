@@ -1,5 +1,5 @@
 import CourseCatalogue from '../components/CourseCatalogue.jsx'
 
 export default function CataloguePage() {
-  return <CourseCatalogue />
+  return <CourseCatalogue learner />
 }

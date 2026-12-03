@@ -1,0 +1,25 @@
+import { apiRequest } from './api.js'
+
+export const liveService = {
+  listTeacherLives: () => apiRequest('/live/teacher'),
+  listCourseLives: (courseId) => apiRequest(`/live/courses/${courseId}`),
+  listLearnerCourseLives: (courseId) => apiRequest(`/live/courses/${courseId}/learner`),
+  getTeacherLive: (sessionId) => apiRequest(`/live/${sessionId}`),
+  createLive: (payload) => apiRequest('/live', { method: 'POST', body: JSON.stringify(payload) }),
+  updateLive: (sessionId, payload) => apiRequest(`/live/${sessionId}`, { method: 'PATCH', body: JSON.stringify(payload) }),
+  startLive: (sessionId) => apiRequest(`/live/${sessionId}/start`, { method: 'POST' }),
+  endLive: (sessionId) => apiRequest(`/live/${sessionId}/end`, { method: 'POST' }),
+  cancelLive: (sessionId) => apiRequest(`/live/${sessionId}/cancel`, { method: 'POST' }),
+  joinLive: (sessionId) => apiRequest(`/live/${sessionId}/join`, { method: 'POST' }),
+  joinGuest: (token, identity) => apiRequest(`/live/guest/${token}/join`, { method: 'POST', body: JSON.stringify(identity) }),
+  requestGuest: (token, identity) => apiRequest(`/live/guest/${token}/request`, { method: 'POST', body: JSON.stringify(identity) }),
+  getGuestRequestStatus: (requestToken) => apiRequest('/live/guest/request/status', { method: 'POST', body: JSON.stringify({ requestToken }) }),
+  listGuests: (sessionId) => apiRequest(`/live/${sessionId}/guests`),
+  acceptGuest: (guestId) => apiRequest(`/live/guests/${guestId}/accept`, { method: 'POST' }),
+  rejectGuest: (guestId) => apiRequest(`/live/guests/${guestId}/reject`, { method: 'POST' }),
+  listParticipants: (sessionId) => apiRequest(`/live/${sessionId}/participants`),
+  listAttendance: (sessionId) => apiRequest(`/live/${sessionId}/attendance`),
+  removeParticipant: (sessionId, identity) => apiRequest(`/live/${sessionId}/participants`, { method: 'DELETE', body: JSON.stringify({ identity }) }),
+  regenerateGuestLink: (sessionId) => apiRequest(`/live/${sessionId}/guest-link/regenerate`, { method: 'POST' }),
+  revokeGuestLink: (sessionId) => apiRequest(`/live/${sessionId}/guest-link/revoke`, { method: 'POST' }),
+}

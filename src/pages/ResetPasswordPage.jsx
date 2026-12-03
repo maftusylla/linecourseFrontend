@@ -1,7 +1,38 @@
 import { images } from '../assets/images.js'
 import { Link } from 'react-router-dom'
+import { useState } from 'react'
+import { apiRequest } from '../services/api.js'
 
 export default function ResetPasswordPage() {
+  const [error, setError] = useState('')
+  const [success, setSuccess] = useState(false)
+  const [loading, setLoading] = useState(false)
+
+  async function submit(event) {
+    event.preventDefault()
+    setError('')
+    setSuccess(false)
+    const values = Object.fromEntries(new FormData(event.currentTarget).entries())
+    if (values.password !== values.password_confirmation) {
+      setError('Les deux mots de passe ne correspondent pas.')
+      return
+    }
+
+    setLoading(true)
+    try {
+      await apiRequest('/auth/reset-password', {
+        method: 'POST',
+        body: JSON.stringify(values),
+      })
+      setSuccess(true)
+      event.currentTarget.reset()
+    } catch (requestError) {
+      setError(requestError.message)
+    } finally {
+      setLoading(false)
+    }
+  }
+
   return (
     <>
 
@@ -31,7 +62,7 @@ export default function ResetPasswordPage() {
             </p>
           </div>
 
-          <form className="form-grid" action="connexion.html" method="get">
+          <form className="form-grid" onSubmit={submit}>
             <div className="field">
               <label className="field-label" htmlFor="reset-token">Jeton de réinitialisation</label>
               <input
@@ -73,10 +104,19 @@ export default function ResetPasswordPage() {
               Le nouveau mot de passe doit contenir au moins 8 caractères, une majuscule, une minuscule et un chiffre, et être différent de l’ancien.
             </span>
 
-            <button type="submit" className="btn btn-primary btn-block">Enregistrer le nouveau mot de passe</button>
+            {error && <p className="error-message" role="alert">{error}</p>}
+            {success && (
+              <p className="alert-banner is-success" role="status">
+                Votre mot de passe a été réinitialisé. Vous pouvez maintenant vous connecter.
+              </p>
+            )}
+            <button type="submit" className="btn btn-primary btn-block" disabled={loading}>
+              {loading ? 'Enregistrement…' : 'Enregistrer le nouveau mot de passe'}
+            </button>
 
             <div className="meta-line">
               <Link to="/mot-de-passe-oublie" className="inline-link">Demander un nouveau lien</Link>
+              <Link to="/connexion" className="inline-link">Se connecter</Link>
             </div>
           </form>
         </div>

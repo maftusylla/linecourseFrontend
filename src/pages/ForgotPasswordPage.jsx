@@ -1,7 +1,31 @@
 import { images } from '../assets/images.js'
 import { Link } from 'react-router-dom'
+import { useState } from 'react'
+import { apiRequest } from '../services/api.js'
 
 export default function ForgotPasswordPage() {
+  const [email, setEmail] = useState('')
+  const [error, setError] = useState('')
+  const [sent, setSent] = useState(false)
+  const [loading, setLoading] = useState(false)
+
+  async function submit(event) {
+    event.preventDefault()
+    setError('')
+    setLoading(true)
+    try {
+      await apiRequest('/auth/forgot-password', {
+        method: 'POST',
+        body: JSON.stringify({ email }),
+      })
+      setSent(true)
+    } catch (requestError) {
+      setError(requestError.message)
+    } finally {
+      setLoading(false)
+    }
+  }
+
   return (
     <>
 
@@ -31,7 +55,7 @@ export default function ForgotPasswordPage() {
             </p>
           </div>
 
-          <form className="form-grid" action="reinitialisation-mot-de-passe.html" method="get">
+          <form className="form-grid" onSubmit={submit}>
             <div className="field">
               <label className="field-label" htmlFor="forgot-email">Adresse e-mail</label>
               <input
@@ -40,11 +64,21 @@ export default function ForgotPasswordPage() {
                 name="email"
                 type="email"
                 placeholder="awa.ndiaye@linecourse.edu"
+                value={email}
+                onChange={(event) => setEmail(event.target.value)}
                 required
               />
             </div>
 
-            <button type="submit" className="btn btn-primary btn-block">Envoyer le lien de réinitialisation</button>
+            {error && <p className="error-message" role="alert">{error}</p>}
+            {sent && (
+              <p className="alert-banner is-success" role="status">
+                Si un compte correspond à cette adresse, un lien de réinitialisation va être envoyé.
+              </p>
+            )}
+            <button type="submit" className="btn btn-primary btn-block" disabled={loading}>
+              {loading ? 'Envoi en cours…' : 'Envoyer le lien de réinitialisation'}
+            </button>
 
             <div className="meta-line" style={{ justifyContent: 'space-between' }}>
               <Link to="/reinitialisation-mot-de-passe" className="inline-link">J’ai déjà un code</Link>

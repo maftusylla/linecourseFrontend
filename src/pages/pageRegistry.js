@@ -25,6 +25,9 @@ import ForgotPasswordPage from './ForgotPasswordPage.jsx'
 import ResetPasswordPage from './ResetPasswordPage.jsx'
 import VerifyEmailPage from './VerifyEmailPage.jsx'
 import HelloPage from './Hello.jsx'
+import TeacherLivesPage from './TeacherLivesPage.jsx'
+import GuestLivePage from './GuestLivePage.jsx'
+import LiveSessionPage from './LiveSessionPage.jsx'
 
 export const pages = {
   adminCourses: AdminCoursesPage,
@@ -54,4 +57,7 @@ export const pages = {
   resetPassword: ResetPasswordPage,
   verifyEmail: VerifyEmailPage,
   hello: HelloPage,
+  teacherLives: TeacherLivesPage,
+  guestLive: GuestLivePage,
+  liveSession: LiveSessionPage,
 }

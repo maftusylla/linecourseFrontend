@@ -13,29 +13,54 @@ export default function CourseCatalogue({
   const [error, setError] = useState('')
   const [page, setPage] = useState(1)
   const [pagination, setPagination] = useState(null)
+  const [search, setSearch] = useState('')
+  const [debouncedSearch, setDebouncedSearch] = useState('')
+  const [sort, setSort] = useState('newest')
 
   useEffect(() => {
+    const timer = window.setTimeout(() => {
+      setDebouncedSearch(search.trim())
+      setPage(1)
+    }, 250)
+
+    return () => window.clearTimeout(timer)
+  }, [search, sort])
+
+  useEffect(() => {
+    let active = true
+
     async function fetchCourses() {
       setLoading(true)
       setError('')
 
       try {
+        const parameters = new URLSearchParams({
+          page: String(page),
+          per_page: '10',
+          sort,
+        })
+        if (debouncedSearch) parameters.set('search', debouncedSearch)
+
         const result = await apiRequest(
-          `/courses/public?page=${page}&per_page=10`,
+          `/courses/public?${parameters.toString()}`,
           { returnFullResponse: true }
         )
 
-        setCourses(result.data)
-        setPagination(result.meta)
+        if (!active) return
+        setCourses(Array.isArray(result?.data) ? result.data : [])
+        setPagination(result?.meta || null)
       } catch (error) {
-        setError(error.message)
+        if (active) setError(error.message)
       } finally {
-        setLoading(false)
+        if (active) setLoading(false)
       }
     }
 
     fetchCourses()
-  }, [page])
+    return () => {
+      active = false
+    }
+  }, [page, debouncedSearch, sort])
 
   return (
     <>
@@ -64,14 +89,47 @@ export default function CourseCatalogue({
         </section>
       )}
 
-      <section aria-label="Liste des formations">
+      <section className="stack-md" aria-label="Liste des formations">
+        <form className="catalogue-toolbar surface-panel" onSubmit={(event) => event.preventDefault()}>
+          <label className="search-input-wrap">
+            <span className="sr-only">Rechercher une formation</span>
+            <svg className="search-icon" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" aria-hidden="true">
+              <circle cx="11" cy="11" r="8" />
+              <path d="m21 21-4.3-4.3" />
+            </svg>
+            <input
+              type="search"
+              className="input"
+              value={search}
+              onChange={(event) => setSearch(event.target.value)}
+              placeholder="Rechercher par titre ou description"
+              aria-label="Rechercher une formation"
+            />
+          </label>
+          <label className="catalogue-sort">
+            <span className="field-label">Trier par</span>
+            <select className="select" value={sort} onChange={(event) => setSort(event.target.value)}>
+              <option value="newest">Plus récentes</option>
+              <option value="oldest">Plus anciennes</option>
+              <option value="title_asc">Titre A à Z</option>
+              <option value="title_desc">Titre Z à A</option>
+            </select>
+          </label>
+        </form>
 
-        {loading && <p>Chargement des formations...</p>}
+        {loading && <p role="status" aria-live="polite">Chargement des formations...</p>}
 
-        {error && <p className="error-message">{error}</p>}
+        {error && <p className="error-message" role="alert">{error}</p>}
 
         {!loading && !error && courses.length === 0 && (
-          <p>Aucune formation disponible pour le moment.</p>
+          <div className="surface-panel catalogue-empty">
+            <h2 className="card-title">Aucune formation trouvée</h2>
+            <p className="muted-text">
+              {debouncedSearch
+                ? 'Essayez un autre terme de recherche.'
+                : 'Les formations publiées apparaîtront ici.'}
+            </p>
+          </div>
         )}
 
         {!loading && !error && courses.length > 0 && (
@@ -147,18 +205,18 @@ export default function CourseCatalogue({
 
                 <span className="pagination-status" aria-live="polite">
                   <span>Page</span>
-                  <strong className="mono-num">{pagination.page}</strong>
+                  <strong className="mono-num">{page}</strong>
                   <span>sur</span>
-                  <strong className="mono-num">{pagination.total_pages}</strong>
+                  <strong className="mono-num">{Math.max(1, pagination.total_pages || 1)}</strong>
                 </span>
 
                 <button
                   type="button"
                   className="btn btn-secondary btn-sm pagination-button"
                   onClick={() => setPage((currentPage) =>
-                    Math.min(pagination.total_pages, currentPage + 1)
+                    Math.min(Math.max(1, pagination.total_pages || 1), currentPage + 1)
                   )}
-                  disabled={page === pagination.total_pages}
+                  disabled={page >= Math.max(1, pagination.total_pages || 1)}
                   aria-label="Page suivante"
                 >
                   <span>Suivant</span>

@@ -1,155 +1,145 @@
-import { images } from '../assets/images.js'
+import { useEffect, useState } from 'react'
 import { Link } from 'react-router-dom'
+import { useAuth } from '../contexts/AuthContext.jsx'
+import { apiRequest } from '../services/api.js'
 
 export default function TeacherEnrollmentsPage() {
+  const { user } = useAuth()
+  const [courses, setCourses] = useState([])
+  const [courseId, setCourseId] = useState('')
+  const [enrollments, setEnrollments] = useState([])
+  const [loadedEnrollmentCourseId, setLoadedEnrollmentCourseId] = useState('')
+  const [loadingCourses, setLoadingCourses] = useState(true)
+  const [saving, setSaving] = useState(false)
+  const [error, setError] = useState('')
+  const [notice, setNotice] = useState('')
+
+  useEffect(() => {
+    let active = true
+    apiRequest('/courses?page=1&per_page=100')
+      .then((result) => {
+        if (!active) return
+        const ownedCourses = (Array.isArray(result) ? result : []).filter((course) => course.userId === user?.id)
+        setCourses(ownedCourses)
+        setCourseId(ownedCourses[0]?.id || '')
+      })
+      .catch((requestError) => { if (active) setError(requestError.message) })
+      .finally(() => { if (active) setLoadingCourses(false) })
+    return () => { active = false }
+  }, [user?.id])
+
+  useEffect(() => {
+    if (!courseId) return undefined
+    let active = true
+    apiRequest(`/courses/${courseId}/enrollments`)
+      .then((result) => {
+        if (!active) return
+        setEnrollments(Array.isArray(result) ? result : [])
+        setLoadedEnrollmentCourseId(courseId)
+      })
+      .catch((requestError) => { if (active) setError(requestError.message) })
+      .finally(() => { if (active) setLoadedEnrollmentCourseId(courseId) })
+    return () => { active = false }
+  }, [courseId])
+
+  async function manualEnroll(event) {
+    event.preventDefault()
+    if (!courseId) return
+    const formElement = event.currentTarget
+    const values = Object.fromEntries(new FormData(formElement).entries())
+    if (!window.confirm('Confirmer l’inscription de cet apprenant à la formation sélectionnée ?')) return
+    setSaving(true)
+    setError('')
+    setNotice('')
+    try {
+      await apiRequest(`/courses/${courseId}/enrollments`, {
+        method: 'POST',
+        body: JSON.stringify(values),
+      })
+      formElement.reset()
+      const result = await apiRequest(`/courses/${courseId}/enrollments`)
+      setEnrollments(Array.isArray(result) ? result : [])
+      setNotice('L’apprenant a été inscrit.')
+    } catch (requestError) {
+      setError(requestError.message)
+    } finally {
+      setSaving(false)
+    }
+  }
+
+  const loadingEnrollments = Boolean(courseId && loadedEnrollmentCourseId !== courseId)
+
   return (
-    <>
+    <div className="workspace-shell">
+      <aside className="workspace-sidebar" aria-label="Menu de l’espace enseignant">
+        <nav className="sidebar-nav">
+          <Link to="/enseignant/tableau-de-bord" className="sidebar-link">Tableau de bord</Link>
+          <Link to="/enseignant/catalogue" className="sidebar-link">Catalogue</Link>
+          <Link to="/enseignant/cours-crees" className="sidebar-link">Mes formations</Link>
+          <Link to="/enseignant/studio" className="sidebar-link">Studio pédagogique</Link>
+          <Link to="/enseignant/inscriptions" className="sidebar-link is-active" aria-current="page">Inscriptions</Link>
+          <Link to="/enseignant/lives" className="sidebar-link">Classes virtuelles</Link>
+        </nav>
+      </aside>
 
-      <div className="workspace-shell">
-        <aside className="workspace-sidebar" aria-label="Menu de l'espace enseignant">
-          <div className="sidebar-heading">
-            <div className="author-inline">
-              <img src={images.instructorPortrait} alt="Moussa Diop" className="avatar-md" referrerPolicy="no-referrer" />
-              <div>
-                <div><strong>Moussa Diop</strong></div>
-                <div className="muted-text">Enseignant</div>
-              </div>
-            </div>
+      <div className="workspace-main stack-lg">
+        <header className="section-header">
+          <div>
+            <p className="hero-kicker">Espace enseignant</p>
+            <h1 className="page-title">Suivi des inscriptions</h1>
+            <p className="lead-text">Consultez les apprenants inscrits à vos formations et ajoutez un apprenant avec son identifiant de compte.</p>
           </div>
-          <nav className="sidebar-nav">
-            <Link to="/enseignant/tableau-de-bord" className="sidebar-link">Tableau de bord</Link>
-            <Link to="/enseignant/catalogue" className="sidebar-link">Catalogue</Link>
-            <Link to="/enseignant/cours-crees" className="sidebar-link">Cours créés (4)</Link>
-            <Link to="/enseignant/studio" className="sidebar-link">Studio pédagogique</Link>
-            <Link to="/enseignant/inscriptions" className="sidebar-link is-active" aria-current="page">Inscriptions</Link>
-            <Link to="/enseignant/profil" className="sidebar-link">Profil &amp; sécurité</Link>
-          </nav>
-        </aside>
+        </header>
 
-        <div className="workspace-main">
-          <section className="stack-md" aria-labelledby="enrollments-heading">
-            <div className="section-header">
-              <div>
-                <h1 className="page-title" id="enrollments-heading">Suivi des inscriptions</h1>
-                <p className="lead-text">
-                  Consultez les apprenants inscrits à vos formations publiées et suivez leur avancement par leçon.
-                </p>
-              </div>
-            </div>
+        {error && <p className="error-message" role="alert">{error}</p>}
+        {notice && <p className="alert-banner is-success" role="status">{notice}</p>}
 
-            <form className="surface-panel filter-toolbar" action="#" method="get" aria-label="Sélectionner une formation">
-              <div className="field" style={{ flex: '1 1 280px' }}>
-                <label className="field-label" htmlFor="course-selector">Formation sélectionnée</label>
-                <select id="course-selector" className="select" defaultValue="arch">
-                  <option value="arch">Architecture Express &amp; TypeScript Modulaire (18 inscrits)</option>
-                  <option value="sec">Sécurité des API, JWT &amp; Rotation des Sessions (15 inscrits)</option>
-                  <option value="test">Tests unitaires et d’intégration avec Vitest (9 inscrits)</option>
-                </select>
-              </div>
-              <div className="search-input-wrap" style={{ flex: '1 1 220px' }}>
-                <svg className="search-icon" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" aria-hidden="true">
-                  <circle cx="11" cy="11" r="8" />
-                  <path d="m21 21-4.3-4.3" />
-                </svg>
-                <input type="search" className="input" placeholder="Rechercher un apprenant..." aria-label="Rechercher un apprenant" />
-              </div>
-            </form>
-          </section>
+        <section className="surface-panel stack-md">
+          <label className="field" htmlFor="course-selector">
+            <span className="field-label">Formation</span>
+            <select id="course-selector" className="select" value={courseId} onChange={(event) => { setError(''); setCourseId(event.target.value) }} disabled={loadingCourses || courses.length === 0}>
+              {courses.length === 0 && <option value="">Aucune formation créée</option>}
+              {courses.map((course) => <option key={course.id} value={course.id}>{course.titre}</option>)}
+            </select>
+          </label>
+        </section>
 
-          <section className="table-wrap" aria-label="Liste des apprenants inscrits">
+        <section className="stack-md" aria-label="Liste des apprenants inscrits">
+          <div className="table-wrap">
             <table className="data-table">
-              <thead>
-                <tr>
-                  <th>Apprenant</th>
-                  <th>Adresse e-mail</th>
-                  <th>Date d’inscription</th>
-                  <th>Progression</th>
-                  <th>Statut</th>
-                  <th className="col-right">Action</th>
-                </tr>
-              </thead>
+              <thead><tr><th>Apprenant</th><th>E-mail</th><th>Date d’inscription</th><th>Progression</th></tr></thead>
               <tbody>
-                <tr>
-                  <td><strong>Awa Ndiaye</strong></td>
-                  <td className="muted-text">awa.ndiaye@linecourse.edu</td>
-                  <td className="mono-num">12 nov. 2026</td>
-                  <td>
-                    <div className="meta-line">
-                      <span className="mono-num">68 %</span>
-                      <span className="muted-text">(8/12)</span>
-                    </div>
-                  </td>
-                  <td><span className="status-label is-info">En cours</span></td>
-                  <td className="col-right">
-                    <form action="#" method="post">
-                      <button type="submit" className="btn btn-ghost btn-sm">Retirer</button>
-                    </form>
-                  </td>
-                </tr>
-                <tr>
-                  <td><strong>Ibrahima Fall</strong></td>
-                  <td className="muted-text">ibrahima.fall@linecourse.edu</td>
-                  <td className="mono-num">11 nov. 2026</td>
-                  <td>
-                    <div className="meta-line">
-                      <span className="mono-num">100 %</span>
-                      <span className="muted-text">(12/12)</span>
-                    </div>
-                  </td>
-                  <td><span className="status-label is-success">Terminé</span></td>
-                  <td className="col-right">
-                    <form action="#" method="post">
-                      <button type="submit" className="btn btn-ghost btn-sm">Retirer</button>
-                    </form>
-                  </td>
-                </tr>
-                <tr>
-                  <td><strong>Mariama Ba</strong></td>
-                  <td className="muted-text">mariama.ba@linecourse.edu</td>
-                  <td className="mono-num">16 nov. 2026</td>
-                  <td>
-                    <div className="meta-line">
-                      <span className="mono-num">25 %</span>
-                      <span className="muted-text">(3/12)</span>
-                    </div>
-                  </td>
-                  <td><span className="status-label is-info">En cours</span></td>
-                  <td className="col-right">
-                    <form action="#" method="post">
-                      <button type="submit" className="btn btn-ghost btn-sm">Retirer</button>
-                    </form>
-                  </td>
-                </tr>
+                {(loadingCourses || loadingEnrollments) && <tr><td colSpan="4" role="status">Chargement des inscriptions…</td></tr>}
+                {!loadingCourses && !loadingEnrollments && enrollments.length === 0 && <tr><td colSpan="4">{courses.length ? 'Aucun apprenant inscrit à cette formation.' : 'Créez une formation pour pouvoir consulter ses inscriptions.'}</td></tr>}
+                {!loadingCourses && !loadingEnrollments && enrollments.map((enrollment) => (
+                  <tr key={enrollment.id}>
+                    <td><strong>{enrollment.user?.name || enrollment.userId || 'Apprenant'}</strong></td>
+                    <td>{enrollment.user?.email || '—'}</td>
+                    <td>{enrollment.createdAt ? new Date(enrollment.createdAt).toLocaleDateString('fr-FR') : '—'}</td>
+                    <td><span className="mono-num">{enrollment.progress ?? enrollment.progression ?? 0} %</span></td>
+                  </tr>
+                ))}
               </tbody>
             </table>
-          </section>
+          </div>
+        </section>
 
-          <form className="surface-panel stack-md" action="#" method="post" aria-labelledby="manual-enroll-heading">
-            <div>
-              <h2 className="card-title" id="manual-enroll-heading">Inscrire un apprenant manuellement</h2>
-              <p className="muted-text">Ajoutez un apprenant vérifié à l’une de vos formations publiées.</p>
-            </div>
-            <div className="form-grid-2">
-              <div className="field">
-                <label className="field-label" htmlFor="enroll-learner-email">Adresse e-mail de l’apprenant</label>
-                <input id="enroll-learner-email" name="learnerEmail" type="email" className="input" placeholder="apprenant@linecourse.edu" required />
-              </div>
-              <div className="field">
-                <label className="field-label" htmlFor="enroll-course-select">Formation cible</label>
-                <select id="enroll-course-select" name="courseId" className="select">
-                  <option value="arch">Architecture Express &amp; TypeScript Modulaire</option>
-                  <option value="sec">Sécurité des API, JWT &amp; Rotation des Sessions</option>
-                  <option value="test">Tests unitaires et d’intégration avec Vitest</option>
-                </select>
-              </div>
-            </div>
-            <div className="filter-toolbar">
-              <button type="submit" className="btn btn-primary">Confirmer l’inscription</button>
-            </div>
-          </form>
-        </div>
+        <form className="surface-panel stack-md" onSubmit={manualEnroll}>
+          <div>
+            <h2 className="card-title">Inscrire un apprenant</h2>
+            <p className="muted-text">L’API attend l’identifiant UUID d’un compte apprenant actif.</p>
+          </div>
+          <label className="field" htmlFor="enroll-user-id">
+            <span className="field-label">Identifiant utilisateur</span>
+            <input id="enroll-user-id" name="userId" className="input" autoComplete="off" required disabled={!courseId || saving} />
+          </label>
+          <div>
+            <button type="submit" className="btn btn-primary" disabled={!courseId || saving}>
+              {saving ? 'Inscription…' : 'Confirmer l’inscription'}
+            </button>
+          </div>
+        </form>
       </div>
-    
-    </>
+    </div>
   )
 }

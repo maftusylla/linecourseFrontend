@@ -14,6 +14,7 @@ export default function CourseDetailPage() {
   const [course, setCourse] = useState(null)
   const [loading, setLoading] = useState(true)
   const [enrolling, setEnrolling] = useState(false)
+  const [enrollment, setEnrollment] = useState(null)
   const [error, setError] = useState('')
 
   useEffect(() => {
@@ -22,8 +23,19 @@ export default function CourseDetailPage() {
       setError('')
 
       try {
-        const data = await apiRequest(`/courses/public/${courseId}`)
+        const requests = [apiRequest(`/courses/public/${courseId}`)]
+
+        if (isAuthenticated && user?.role === 'learner') {
+          requests.push(apiRequest('/enrollments/me'))
+        }
+
+        const [data, enrollmentData] = await Promise.all(requests)
         setCourse(data)
+
+        const currentEnrollment = (enrollmentData || []).find(
+          (item) => item.courseId === courseId || item.course?.id === courseId,
+        )
+        setEnrollment(currentEnrollment || null)
       } catch (error) {
         setError(error.message)
       } finally {
@@ -32,7 +44,7 @@ export default function CourseDetailPage() {
     }
 
      fetchCourse()
-  }, [courseId])
+  }, [courseId, isAuthenticated, user?.role])
 
   async function handleEnroll() {
     if (authLoading) {
@@ -48,6 +60,11 @@ export default function CourseDetailPage() {
 
     if (user.role !== 'learner') {
       setError('Seuls les apprenants peuvent s’inscrire à une formation.')
+      return
+    }
+
+    if (enrollment) {
+      navigate(`/apprenant/detail-cours/${courseId}`)
       return
     }
 
@@ -123,7 +140,9 @@ export default function CourseDetailPage() {
               onClick={handleEnroll}
               disabled={enrolling || authLoading}
             >
-              {authLoading
+              {enrollment
+                ? 'Accéder à la formation'
+                : authLoading
                 ? 'Vérification de la session...'
                 : enrolling
                   ? 'Inscription en cours...'
@@ -237,7 +256,9 @@ export default function CourseDetailPage() {
             onClick={handleEnroll}
             disabled={enrolling || authLoading}
           >
-            {authLoading
+            {enrollment
+              ? 'Accéder à la formation'
+              : authLoading
               ? 'Vérification de la session...'
               : enrolling
                 ? 'Inscription en cours...'

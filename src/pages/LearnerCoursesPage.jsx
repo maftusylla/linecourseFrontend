@@ -2,6 +2,7 @@ import { useEffect, useState } from 'react'
 import { Link } from 'react-router-dom'
 import { apiRequest } from '../services/api.js'
 import { images } from '../assets/images.js'
+import LearnerCourseLives from '../components/LearnerCourseLives.jsx'
 
 export default function LearnerCoursesPage() {
   const [enrollments, setEnrollments] = useState([])
@@ -131,6 +132,8 @@ export default function LearnerCoursesPage() {
                   <p className="course-card-desc">
                     {course.description}
                   </p>
+
+                  <LearnerCourseLives courseId={course.id} />
 
                   <div className="course-card-footer">
                     <Link

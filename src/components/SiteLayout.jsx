@@ -1,4 +1,4 @@
-import { useEffect, useState } from 'react'
+import { useEffect, useRef, useState } from 'react'
 import { Link, Outlet, useLocation, useNavigate } from 'react-router-dom'
 import { useAuth } from '../contexts/AuthContext.jsx'
 
@@ -11,7 +11,7 @@ const layouts = {
       { label: 'Inscription', to: '/inscription' },
     ],
     footerText: 'Plateforme de formation en ligne, parcours modulaires et suivi des apprentissages.',
-    footerLabel: 'Maquette statique · API non connectée',
+    footerLabel: 'Catalogue public LineCourse',
   },
   learner: {
     navigation: [
@@ -31,6 +31,7 @@ const layouts = {
       { label: 'Mes formations', to: '/enseignant/cours-crees' },
       { label: 'Studio', to: '/enseignant/studio' },
       { label: 'Inscriptions', to: '/enseignant/inscriptions' },
+      { label: 'Lives', to: '/enseignant/lives' },
       { label: 'Profil & sécurité', to: '/enseignant/profil' },
     ],
     footerText: 'Espace formateur · Création de formations et suivi des inscriptions.',
@@ -87,16 +88,30 @@ function ThemeToggle() {
 
 function SiteHeader({ layout }) {
   const { pathname } = useLocation()
-  const { logout } = useAuth()
+  const { logout, user } = useAuth()
   const navigate = useNavigate()
+  const mobileNavigation = useRef(null)
   const isPublic = layout === layouts.public
   const visibleNavigation = isPublic ? layout.navigation.slice(0, 3) : layout.navigation
+  const roleLabels = { learner: 'Apprenant', teacher: 'Enseignant', admin: 'Administration' }
+
+  useEffect(() => {
+    if (mobileNavigation.current) mobileNavigation.current.open = false
+  }, [pathname])
+
+  function isActive(to) {
+    return pathname === to || (to !== '/' && pathname.startsWith(`${to}/`))
+  }
 
   async function handleLogout() {
     try {
       await logout()
-    } finally {
       navigate('/connexion', { replace: true })
+    } catch (error) {
+      navigate('/connexion', {
+        replace: true,
+        state: { logoutError: error.message || 'La fermeture de session a échoué.' },
+      })
     }
   }
 
@@ -106,7 +121,7 @@ function SiteHeader({ layout }) {
         <Link to={isPublic ? '/' : layout.navigation[0].to} className="brand-wordmark">LineCourse</Link>
         <nav className="topbar-nav" aria-label={isPublic ? 'Navigation publique' : 'Navigation de l’espace'}>
           {visibleNavigation.map((item) => {
-            const active = pathname === item.to
+            const active = isActive(item.to)
             return (
               <Link
                 key={item.to}
@@ -121,11 +136,22 @@ function SiteHeader({ layout }) {
         </nav>
 
         <div className="topbar-actions">
+          {!isPublic && user && (
+            <div className="topbar-user" aria-label={`${user.name}, ${roleLabels[user.role] || 'Compte'}`}>
+              <span className="topbar-user-avatar" aria-hidden="true">
+                {(user.name || 'L').trim().charAt(0).toLocaleUpperCase('fr')}
+              </span>
+              <span className="topbar-user-copy">
+                <strong>{user.name}</strong>
+                <small>{roleLabels[user.role] || 'Compte'}</small>
+              </span>
+            </div>
+          )}
           {isPublic && (
             <Link
               to="/inscription"
-              className={`btn btn-primary btn-nav-cta${pathname === '/inscription' ? ' is-active' : ''}`}
-              aria-current={pathname === '/inscription' ? 'page' : undefined}
+              className={`btn btn-primary btn-nav-cta${isActive('/inscription') ? ' is-active' : ''}`}
+              aria-current={isActive('/inscription') ? 'page' : undefined}
             >
               Inscription
             </Link>
@@ -140,7 +166,7 @@ function SiteHeader({ layout }) {
               Déconnexion
             </button>
           )}
-          <details className="mobile-nav-details">
+          <details className="mobile-nav-details" ref={mobileNavigation}>
             <summary className="mobile-menu-summary" aria-label="Ouvrir le menu">
               <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" aria-hidden="true">
                 <line x1="4" y1="7" x2="20" y2="7" />
@@ -151,13 +177,16 @@ function SiteHeader({ layout }) {
             <div className="mobile-drawer">
               <nav className="mobile-nav" aria-label="Navigation mobile">
                 {layout.navigation.map((item) => {
-                  const active = pathname === item.to
+                  const active = isActive(item.to)
                   return (
                     <Link
                       key={item.to}
                       to={item.to}
                       className={`mobile-nav-link${active ? ' is-active' : ''}`}
                       aria-current={active ? 'page' : undefined}
+                      onClick={() => {
+                        if (mobileNavigation.current) mobileNavigation.current.open = false
+                      }}
                     >
                       {item.label}
                     </Link>
@@ -197,30 +226,14 @@ function SiteFooter({ layout }) {
 
 export default function SiteLayout({ kind }) {
   const layout = layouts[kind]
-  const location = useLocation()
-  const [formNotice, setFormNotice] = useState({ pathname: '', message: '' })
-  const showNotice = formNotice.pathname === location.pathname
-
-  function handleDemoSubmit(event) {
-    event.preventDefault()
-    setFormNotice({
-      pathname: location.pathname,
-      message: 'Action non envoyée : le raccordement au backend n’est pas encore implémenté.',
-    })
-  }
 
   return (
-    <div className={`page-layout page-layout--${kind}`} onSubmitCapture={handleDemoSubmit}>
+    <div className={`page-layout page-layout--${kind}`}>
       <a className="skip-link" href="#main-content">Aller au contenu principal</a>
       <SiteHeader layout={layout} />
       <main id="main-content" className="main-container stack-xl">
         <Outlet />
       </main>
-      {showNotice && formNotice.message && (
-        <div className="form-notice alert-banner is-info" role="status">
-          {formNotice.message}
-        </div>
-      )}
       <SiteFooter layout={layout} />
     </div>
   )

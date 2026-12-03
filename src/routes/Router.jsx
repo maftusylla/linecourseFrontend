@@ -25,13 +25,17 @@ export default function Router() {
 
       </Route>
 
+      <Route path="/live/invite/:token" element={page('guestLive')} />
+
       <Route element={<ProtectedRoute role="learner" />}>
         <Route element={<SiteLayout kind="learner" />}>
           <Route path="/apprenant/tableau-de-bord" element={page('learnerDashboard')} />
           <Route path="/apprenant/catalogue" element={page('learnerCatalogue')} />
           <Route path="/apprenant/detail-cours/:courseId" element={page('learnerCourseDetail')} />
           <Route path="/apprenant/mes-cours" element={page('learnerCourses')} />
+          <Route path="/apprenant/apprentissage" element={<Navigate to="/apprenant/mes-cours" replace />} />
           <Route path="/apprenant/apprentissage/:courseId/:lessonId" element={page('learning')}/>  
+          <Route path="/apprenant/live/:sessionId" element={page('liveSession')} />
           <Route path="/apprenant/profil" element={page('learnerProfile')} />
         </Route>
       </Route>
@@ -45,6 +49,8 @@ export default function Router() {
           <Route path="/enseignant/studio/modules" element={<Navigate to="/enseignant/studio#modules" replace />} />
           <Route path="/enseignant/studio/lecons" element={<Navigate to="/enseignant/studio#lecons" replace />} />
           <Route path="/enseignant/inscriptions" element={page('teacherEnrollments')} />
+          <Route path="/enseignant/lives" element={page('teacherLives')} />
+          <Route path="/enseignant/lives/:sessionId" element={page('teacherLives')} />
           <Route path="/enseignant/profil" element={page('teacherProfile')} />
         </Route>
       </Route>
@@ -53,6 +59,7 @@ export default function Router() {
         <Route element={<SiteLayout kind="administrator" />}>
           <Route path="/admin/tableau-de-bord" element={page('adminDashboard')} />
           <Route path="/admin/utilisateurs" element={page('adminUsers')} />
+          <Route path="/admin/utilisateurs/:userId" element={page('adminUsers')} />
           <Route path="/admin/cours" element={page('adminCourses')} />
           <Route path="/admin/roles-acces" element={page('adminRoles')} />
           <Route path="/admin/securite" element={page('adminSecurity')} />

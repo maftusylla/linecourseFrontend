@@ -12,7 +12,7 @@ export default function LoginPage() {
 
   const [email, setEmail] = useState('')
   const [password, setPassword] = useState('')
-  const [error, setError] = useState('')
+  const [error, setError] = useState(location.state?.logoutError || '')
   const [loading, setLoading] = useState(false)
 
   async function handleSubmit(event) {
@@ -41,15 +41,24 @@ export default function LoginPage() {
         throw new Error('Rôle utilisateur non reconnu')
       }
 
-      // Récupérer la page demandée avant la connexion
+      // Récupérer la page demandée avant la connexion.
+      // ProtectedRoute transmet un objet location.
       const requestedPath = location.state?.from
 
-      // Accepter uniquement les chemins internes
-      const returnPath =
-        typeof requestedPath === 'string' &&
-        requestedPath.startsWith('/') &&
-        !requestedPath.startsWith('//')
+      const candidatePath =
+        typeof requestedPath === 'string'
           ? requestedPath
+          : requestedPath &&
+              typeof requestedPath.pathname === 'string'
+            ? `${requestedPath.pathname}${requestedPath.search || ''}${requestedPath.hash || ''}`
+            : null
+
+      // Accepter uniquement les chemins internes.
+      const returnPath =
+        candidatePath &&
+        candidatePath.startsWith('/') &&
+        !candidatePath.startsWith('//')
+          ? candidatePath
           : null
 
       // Mettre à jour le contexte d'authentification

@@ -56,7 +56,7 @@ export default function RegisterPage() {
               Rejoignez LineCourse et démarrez votre parcours.
             </h1>
             <p style={{ margin: '0', color: '#d6d3cd', maxWidth: '44ch' }}>
-              La création de compte attribue un profil apprenant et envoie un message de vérification afin de sécuriser l’accès aux formations.
+              La création de compte vous donne accès à votre espace apprenant pour découvrir et suivre vos formations sur LineCourse.
             </p>
           </div>
         </div>

@@ -4,6 +4,7 @@ import { Link } from 'react-router-dom'
 import { useAuth } from '../contexts/AuthContext.jsx'
 import { apiRequest } from '../services/api.js'
 import { images } from '../assets/images.js'
+import LearnerCourseLives from '../components/LearnerCourseLives.jsx'
 
 export default function LearnerDashboardPage() {
   const { user } = useAuth()
@@ -219,6 +220,8 @@ export default function LearnerDashboardPage() {
                   <p className="course-card-desc">
                     {course.description}
                   </p>
+
+                  <LearnerCourseLives courseId={course.id} />
 
                   <div className="course-card-footer">
                     <Link

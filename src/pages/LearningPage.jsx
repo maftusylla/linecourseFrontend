@@ -1,6 +1,7 @@
 import { useEffect, useRef, useState } from 'react'
 import { Link, useParams } from 'react-router-dom'
 import { apiRequest } from '../services/api.js'
+import LearnerCourseLives from '../components/LearnerCourseLives.jsx'
 
 export default function LearningPage() {
   const { courseId, lessonId } = useParams()
@@ -16,6 +17,11 @@ export default function LearningPage() {
   const saveTimers = useRef({})
 
   const requestKey = `${courseId}:${lessonId}`
+
+  useEffect(() => () => {
+    Object.values(saveTimers.current).forEach(clearTimeout)
+    saveTimers.current = {}
+  }, [])
 
   useEffect(() => {
     let cancelled = false
@@ -255,6 +261,8 @@ export default function LearningPage() {
         <span aria-hidden="true">/</span>
         <span>{currentLesson.titre}</span>
       </nav>
+
+      <LearnerCourseLives courseId={courseId} />
 
       <section
         className="learning-split-sidebar-left"

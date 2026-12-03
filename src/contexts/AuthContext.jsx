@@ -1,11 +1,12 @@
 import {createContext,useContext,useEffect,useState,} from 'react'
-import {clearAccessToken,logout as logoutRequest,restoreSession,setAccessToken,
+import {apiRequest,clearAccessToken,logout as logoutRequest,restoreSession,setAccessToken,
 } from '../services/api.js'
 const AuthContext = createContext(null)
 
 export function AuthProvider({ children }) {
   const [user, setUser] = useState(null)
   const [loading, setLoading] = useState(true)
+  const [error, setError] = useState('')
 
   useEffect(() => {
     let active = true
@@ -30,8 +31,19 @@ export function AuthProvider({ children }) {
   }, [])
 
   function login(userData, token) {
-    setAccessToken(token)
+    if (token) setAccessToken(token)
     setUser(userData)
+    setError('')
+  }
+
+  async function updateProfile(payload) {
+    const updatedUser = await apiRequest('/auth/profile', {
+      method: 'PATCH',
+      body: JSON.stringify(payload),
+    })
+
+    setUser(updatedUser)
+    return updatedUser
   }
 
   async function logout() {
@@ -45,7 +57,7 @@ export function AuthProvider({ children }) {
 
   return (
     <AuthContext.Provider
-      value={{ user,loading, isAuthenticated: Boolean(user),login, logout, }}
+      value={{ user, loading, error, isAuthenticated: Boolean(user), login, logout, updateProfile }}
     >
       {children}
     </AuthContext.Provider>
